@@ -32,7 +32,8 @@ import org.junit.platform.suite.api.Suite;
 import org.junit.platform.suite.api.SuiteDisplayName;
 
 /**
- * Test suite for all non-UI tests (= everything, since we don't have any UI tests)
+ * Test suite for all non-UI tests that work offline - for NetBeans; gradlew test runs the test classes directly and
+ * leaves the suites out (plan 1).
  * @author thomas
  */
 @Suite
@@ -41,6 +42,7 @@ import org.junit.platform.suite.api.SuiteDisplayName;
 @ExcludePackages({"tf.gpx.edit.testsuites"})
 // TFE, 20250626: Tests in TestSRTM and TestElevationProvider are failing as part of the suite
 // should be fixed properly in the future
-@ExcludeTags({"NoSuiteTest"})
+// TFE, 20261129: UI tests and tests that need the internet have their own Gradle tasks (uiTest, onlineTest)
+@ExcludeTags({"NoSuiteTest", "Online", "UI"})
 public class NonUITests {
 }

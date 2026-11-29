@@ -147,6 +147,8 @@ public class TestElevationProvider {
     // 1 coord available in srtm with all combinations
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: openrouteservice with the API key of the preferences - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testAvailable() {
         initElevationProviders();
         
@@ -174,6 +176,8 @@ public class TestElevationProvider {
     // 1 coord not available in srtm with all combinations
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: openrouteservice with the API key of the preferences - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testUnavailable() {
         initElevationProviders();
         
@@ -204,6 +208,8 @@ public class TestElevationProvider {
     // list coords of available / not-available with all combinations
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: openrouteservice with the API key of the preferences - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testMixedList() {
         initElevationProviders();
         
@@ -234,6 +240,8 @@ public class TestElevationProvider {
     
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: openrouteservice with the API key of the preferences - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testPseudoLargeNumber() {
         initElevationProviders();
 
@@ -268,6 +276,8 @@ public class TestElevationProvider {
 
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: openrouteservice with the API key of the preferences - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testLargeNumber() {
         initElevationProviders();
 

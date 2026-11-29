@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
@@ -47,6 +48,8 @@ import tf.helper.general.ObjectsHelper;
  * 
  * @author thomas
  */
+// TFE, 20261129: needs the internet (openrouteservice for all points outside the SRTM folder of the preferences) - only in gradlew onlineTest (plan 1)
+@Tag("Online")
 public class TestDrawPanorama {
     private final IElevationProvider defaultProvider = 
             new ElevationProviderBuilder(

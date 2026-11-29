@@ -42,12 +42,15 @@ import java.net.http.HttpResponse;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  *
  * @author thomas
  */
+// TFE, 20261129: needs the internet (checkip.amazonaws.com and ipapi.co) - only in gradlew onlineTest (plan 1)
+@Tag("Online")
 public class TestPublicIPAddress {
     @Test
     public void testPublicIPAddress() {

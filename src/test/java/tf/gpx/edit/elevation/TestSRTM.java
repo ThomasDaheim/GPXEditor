@@ -275,6 +275,8 @@ public class TestSRTM {
     
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: downloads from ESA / viewfinderpanoramas - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testDownloadSRTM1() {
         final String dataName = SRTMDataHelper.getNameForCoordinate(27.9881, 86.9250);
         
@@ -358,6 +360,8 @@ public class TestSRTM {
 
     @Test
     @Tag("NoSuiteTest")
+    // TFE, 20261129: downloads from ESA / viewfinderpanoramas - only in gradlew onlineTest (plan 1)
+    @Tag("Online")
     public void testDownloadSRTM3() throws Exception {
         // single hgt from standard zip - store zip
         String dataName = SRTMDataHelper.getNameForCoordinate(30, -4);

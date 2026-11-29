@@ -26,6 +26,7 @@
 package tf.gpx.edit.mapbox;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.LatLonElev;
@@ -35,6 +36,8 @@ import tf.gpx.edit.helper.LatLonElev;
  * 
  * @author thomas
  */
+// TFE, 20261129: needs the internet (Mapbox with the API key of the preferences) - only in gradlew onlineTest (plan 1)
+@Tag("Online")
 public class TestMapboxGeocodingService {
     private final static double delta = 0.01;
     private final static String API_KEY = GPXEditorPreferences.MATCHING_API_KEY.getAsType();

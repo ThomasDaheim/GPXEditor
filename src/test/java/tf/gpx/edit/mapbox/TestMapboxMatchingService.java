@@ -43,6 +43,7 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.LatLonElev;
@@ -53,6 +54,8 @@ import tf.gpx.edit.helper.LatLonHelper;
  * 
  * @author thomas
  */
+// TFE, 20261129: needs the internet (Mapbox with the API key of the preferences) - only in gradlew onlineTest (plan 1)
+@Tag("Online")
 public class TestMapboxMatchingService {
     private final static double delta = 1.0;
     private static final HttpClient client = HttpClient.newHttpClient();
