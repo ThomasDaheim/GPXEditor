@@ -126,7 +126,7 @@ public class GPXFileHelper {
         }
         
         public static FileType fromFileName(final String fileName) {
-            final String ext = FilenameUtils.getExtension(fileName);
+            final String ext = FilenameUtils.getExtension(fileName).toLowerCase();
             
             FileType result = null;
             for (FileType type : values()) {
