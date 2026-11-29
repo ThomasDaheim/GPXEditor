@@ -70,9 +70,12 @@ Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinat
   schreibt die Breite zweimal (Zeile 352 ff.); die Version im About-Dialog steht fest im Code (`GPXEditor.java`,
   `lateInitialize`) neben der in `build.gradle` – seit 29.11.2026 beide 6.0.
 - Fund aus Plan 1 (29.11.2026): Wird GPXEditor geschlossen, bevor die Karte geladen ist, wirft `GPXEditor.stop()` eine
-  NPE in `TrackMap.getOverlaysForBaselayer` – die Map-Layer-Einstellungen werden dann nicht gespeichert. Außerdem lässt
-  sich GPXEditor im selben JVM nicht ein zweites Mal starten: `TrackMap` (Singleton) lädt die Seite neu, überspringt aber
-  wegen `isInitialized` das Nachladen der Skripte. Beides betrifft `TrackMap` und gehört in Plan 3; die UI-Tests starten
-  GPXEditor deshalb einmal pro Test-JVM.
+  NPE in `TrackMap.getOverlaysForBaselayer` – die Map-Layer-Einstellungen werden dann nicht gespeichert (offen, Plan 3).
+  Außerdem lud `TrackMap` (Singleton) bei einer zweiten Initialisierung die Seite neu, übersprang aber wegen
+  `isInitialized` das Nachladen der Skripte. Das traf auch Preferences → Import (seit 11.04.2023): leere Karte und NPE
+  beim Schließen (Fund des Nutzers 29.11.2026). Behoben 29.11.2026: eine neue Kartenseite bekommt ihre Skripte wieder,
+  die JavaFX-Teile (Panes, Maus-Handler, Kontextmenü, Laden der Kommandozeilen-Dateien) laufen nur einmal, Charts- und
+  Heatmap-Pane werden wieder eingehängt (`MapReinitializeUiTest`). Die UI-Tests starten GPXEditor weiterhin einmal pro
+  Test-JVM.
 - Tests: 44 Testklassen ohne UI-Tests; jede Klasse läuft in `gradlew test` doppelt (einzeln und über die Suite
   `NonUITests`); sieben Klassen gehen ins Netz; mehrere schreiben in die echten Einstellungen.

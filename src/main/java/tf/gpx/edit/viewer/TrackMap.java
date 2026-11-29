@@ -330,6 +330,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
     
     private boolean isLoaded = false;
     private boolean isInitialized = false;
+    // TFE, 20261129: panes, mouse handlers and context menu of the map exist - they survive a new map page
+    private boolean isFxSetUp = false;
     
     private final IElevationProvider elevationProvider;
 
@@ -377,6 +379,9 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 new ScaleControlConfig(true, ControlPosition.BOTTOM_LEFT, true),
                 GPXEditorParameters.getInstance().getMapCenter());
 
+        // TFE, 20261129: initMap() runs again after Preferences -> Import (GPXEditor.initialize): displayMap() loads a new
+        // page without our scripts - initialize() has to add them again
+        isInitialized = false;
         final CompletableFuture<Worker.State> cfMapLoadState = displayMap(myMapConfig);
         cfMapLoadState.whenComplete((Worker.State workerState, Throwable u) -> {
             // TFE, 20210219: things could also go wrong here...
@@ -536,6 +541,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
 
     //            System.out.println("  JS+CSS loaded: " + Instant.now());
 
+              // TFE, 20261129: the JavaFX side is set up only once - a new map page (see initMap()) only needs the scripts
+              if (!isFxSetUp) {
                 myMapPane = (Pane) getParent();
             
                 // TFE, 20200317: add heat map
@@ -633,6 +640,16 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 createContextMenu();
 
 //                System.out.println("  Contextmenu loaded: " + Instant.now());
+              }
+                // TFE, 20261129: GPXEditor.initialize() clears the map pane again (Preferences -> Import) - put the panes on
+                // top of the map back
+                for (javafx.scene.Node overlayPane : List.<javafx.scene.Node>of(HeatMapPane.getInstance(), ChartsPane.getInstance())) {
+                    if (!myMapPane.getChildren().contains(overlayPane)) {
+                        myMapPane.getChildren().add(overlayPane);
+                        overlayPane.toFront();
+                        overlayPane.setVisible(false);
+                    }
+                }
 
                 // now we have loaded TrackMarker.js...
                 MarkerManager.getInstance().loadSpecialIcons();
@@ -648,7 +665,11 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 initializeAfterMapLoaded();
 
                 // TFE, 20190901: load preferences - now things are up & running
-                myGPXEditor.initializeAfterMapLoaded();
+                // TFE, 20261129: only after the first page - it opens the files of the command line, inits the image store, ...
+                if (!isFxSetUp) {
+                    isFxSetUp = true;
+                    myGPXEditor.initializeAfterMapLoaded();
+                }
 
 //                System.out.println("  Initalize after map loaded completed: " + Instant.now());
             });
