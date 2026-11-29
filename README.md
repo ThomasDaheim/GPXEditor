@@ -21,6 +21,8 @@ So it was time to start a new self-learning project. And here you see the result
 * Note on Java 11: There is a version of controlsfx for Java9 and later. Together with various tweaks to build.gradle this now also runs under Java 11. See e.g. https://github.com/kelemen/netbeans-gradle-project/issues/403 an some of the discussion that where required to get there...
 * Note on Java 10: This code itself requires only small changes in TooltipHelper to run under Java 10. However, on of the controlsfx I'm using (RangeSlider) doesn't work with Java 10 out of the box. So for now its Java 8. Until either controlsfx gets fixed or I manage to find a replacement for RangeSlider...
 
+* Note on building GPXEditor: it needs my libraries [JavaHelper](https://github.com/ThomasDaheim/JavaHelper) and [GeoHelper](https://github.com/ThomasDaheim/GeoHelper) (elevation from SRTM files and openrouteservice, shared with [GeoTagger](https://github.com/ThomasDaheim/GeoTagger)) in the local maven repository - build them first with "gradlew build".
+
 * Note on running GPXEditor: GPXEditor needs a number of --add-modules and --add-exports JVM options (see build.gradle). Use "gradlew installDist" and start GPXEditor with the generated scripts under build/install/GPXEditor/bin - they contain all required options.
 
 * Note on Windows exe: "gradlew jpackageImage" creates a portable folder build/jpackage/image/GPXEditor with GPXEditor.exe and its own Java runtime incl. JavaFX - no installed Java required. "gradlew jpackageInstaller" additionally creates an installer build/jpackage/installer/GPXEditor-&lt;version&gt;.exe (requires WiX Toolset 3). The JavaFX jmods are downloaded once from gluonhq.com.

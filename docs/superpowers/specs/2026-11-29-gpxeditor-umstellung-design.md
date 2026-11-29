@@ -31,6 +31,7 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | F4 | 29.11.2026 | ExifTool-Pfad als neue Einstellung, beim ersten Start über PATH bzw. den winget-Ordner gesucht (wie GeoTagger). |
 | F5 | 29.11.2026 | Netztests: in Plan 1 mit Tag `Online` aus `build` ausgeschlossen; in Plan 2 durch Offline-Tests mit Fakes ersetzt bzw. entfernt, wo GeoHelper den Code übernimmt. |
 | F6 | 29.11.2026 | UI-Test-Infrastruktur (TestFX, Monocle, `uiTest`/`uiTestScreen`, test-retry) in Plan 1, nach dem Vorbild von GeoTagger. |
+| H1 | 29.11.2026 | Höhe (Plan 2a): GPXEditors `IElevationProvider` bleibt als Fassade über GeoHelpers `ElevationLookup`; SRTM-Lesen, Download und openrouteservice kommen aus GeoHelper. Interpolation `srtmInterpolation` (Nearest/Bilinear) ersetzt „SRTM data average“ – alter Wert wird übernommen (NEAREST_ONLY → Nearest, AVERAGE_NEIGHBOURS → Bilinear), sonst Bilinear. Download-Format-Default bleibt SRTM3. Reine SRTM-Abfragen (Panorama, 3D-Viewer, Zuordnen) merken sich fehlende Kacheln je Abfrage-Objekt; die Karte baut ihren Provider pro Klick mit den aktuellen Einstellungen. Bild-JSONs und `ImageStore` nutzen GeoHelpers Kachelnamen. Download-Ergebnis steht im Dialog. |
 | T1 | 29.11.2026 | Test-Einstellungen (Plan 1): `test`, `uiTest`, `uiTestScreen` nutzen den Knoten `tf/gpx/edit/test` (uiTest je Worker darunter), `onlineTest` den Knoten `tf/gpx/edit/online`, den kein Test löscht – dort trägt man API-Keys und SRTM-Pfad für die Online-Tests ein. Tests löschen Einstellungen nur, wenn der Store wirklich an `tf/gpx/edit/test` gebunden ist. |
 | F7 | 29.11.2026 | Track invertieren: Zeiten spiegeln, t' = Start + Ende − t je invertiertem Element; Dauer bleibt positiv und gleich lang. |
 
@@ -45,7 +46,7 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 | Plan | Inhalt | Status |
 |------|--------|--------|
 | [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
-| [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | geschrieben 29.11.2026 |
+| [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | umgesetzt 29.11.2026 (GeoHelper ..4dddd57, GeoTagger ..a264870, GPXEditor ..02a0652), manuelle Prüfung offen |
 | 2b Mapbox & ExifTool | Mapbox-Reverse in `LatLonInfoViewer` über GeoHelper (`Place` + Postleitzahl/Adresse/District), MakeImageJSON auf ExifToolHelper | offen |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
