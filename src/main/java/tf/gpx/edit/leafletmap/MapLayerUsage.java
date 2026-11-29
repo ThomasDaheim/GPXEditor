@@ -408,7 +408,7 @@ public class MapLayerUsage implements IPreferencesHolder {
         
         for (MapLayer overlay : overlayList) {
             // properties per overlay
-             overlay.fromPreferenceString(GPXEditorPreferences.INSTANCE.get(prefKeyMaplayer(overlay), ""));
+             overlay.fromPreferenceString(store.get(prefKeyMaplayer(overlay), ""));
              myLayerConfig.get(overlay).fromPreferenceString(store.get(prefKeyOverlay(overlay), LayerConfig.DEFAULT_PREF_STRING));
         }
     }
@@ -458,18 +458,18 @@ public class MapLayerUsage implements IPreferencesHolder {
         // 2a. if baselayer: enabled/disabled overlays
         // 2b. if overlay: enabled/disabled for each baselayer
         if (MapLayer.LayerType.BASELAYER.equals(layer.getLayerType())) {
-            GPXEditorPreferences.INSTANCE.remove(prefKeyMaplayer(layer));
-            GPXEditorPreferences.INSTANCE.remove(prefKeyBaselayer(layer));
+            GPXEditorPreferences.store().remove(prefKeyMaplayer(layer));
+            GPXEditorPreferences.store().remove(prefKeyBaselayer(layer));
             
             for (MapLayer overlay : getKnownOverlays()) {
-                GPXEditorPreferences.INSTANCE.remove(prefKeyBaselayerOverlay(layer, overlay));
+                GPXEditorPreferences.store().remove(prefKeyBaselayerOverlay(layer, overlay));
             }
         } else {
-            GPXEditorPreferences.INSTANCE.remove(prefKeyMaplayer(layer));
-            GPXEditorPreferences.INSTANCE.remove(prefKeyOverlay(layer));
+            GPXEditorPreferences.store().remove(prefKeyMaplayer(layer));
+            GPXEditorPreferences.store().remove(prefKeyOverlay(layer));
             
             for (MapLayer base : getKnownBaselayer()) {
-                GPXEditorPreferences.INSTANCE.remove(prefKeyBaselayerOverlay(base, layer));
+                GPXEditorPreferences.store().remove(prefKeyBaselayerOverlay(base, layer));
             }
         }
     }

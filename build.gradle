@@ -316,6 +316,8 @@ tasks.named('test', Test) {
     jvmArgumentProviders.add(objects.newInstance(ModulePathArgumentProvider).tap { option = '--upgrade-module-path'; modulePath.from(jsobjectJar) })
     jvmArgs(jvmFlags)
     enableAssertions = true
+    // TFE, 20261129: tests use their own preferences node - the real settings of GPXEditor stay untouched (plan 1)
+    systemProperty 'gpxeditor.preferences', 'tf/gpx/edit/test'
 
     // https://stackoverflow.com/a/35467005
     testLogging.showStandardStreams = true

@@ -27,13 +27,6 @@ package tf.gpx.edit.helper;
 
 import eu.hansolo.fx.heatmap.ColorMapping;
 import eu.hansolo.fx.heatmap.OpacityDistribution;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import java.util.prefs.BackingStoreException;
-import java.util.prefs.InvalidPreferencesFormatException;
 import java.util.prefs.Preferences;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.WaypointMatching;
@@ -46,13 +39,16 @@ import tf.gpx.edit.main.GPXEditorManager;
 import tf.gpx.edit.values.StatisticsViewer;
 import tf.gpx.edit.viewer.GPXTrackviewer;
 import tf.gpx.edit.viewer.TrackMap;
-import tf.helper.general.GeneralParser;
 import tf.helper.general.IPreferencesStore;
-import tf.helper.general.ObjectsHelper;
+import tf.helper.general.ITypedPreference;
+import tf.helper.general.NodePreferencesStore;
 import tf.helper.general.RecentFiles;
 
-public enum GPXEditorPreferences implements IPreferencesStore {
-    INSTANCE("instance", "", String.class),
+/**
+ * Preferences of GPXEditor, stored with java.util.prefs via JavaHelper's NodePreferencesStore - see plan 1
+ * (docs/superpowers/plans/2026-11-29-plan-1-fundament.md).
+ */
+public enum GPXEditorPreferences implements ITypedPreference {
     RECENTWINDOWWIDTH("recentWindowWidth", Double.toString(1200), Double.class),
     RECENTWINDOWHEIGTH("recentWindowHeigth", Double.toString(600), Double.class),
     RECENTWINDOWLEFT("recentWindowLeft", Double.toString(-1), Double.class),
@@ -145,10 +141,6 @@ public enum GPXEditorPreferences implements IPreferencesStore {
     // tableview settings: ColumnOrder, ColumnWidth, ColumnVisibility, SortOrder - see tf.helper.javafx.TableViewPreferences
     // map layer settings: Index, Enabled, EnabledOverlays - see tf.gpx.edit.leafletmap.MapLayerUsage
 
-    private final static Preferences MYPREFERENCES = Preferences.userNodeForPackage(GPXEditorManager.class);
-    
-    private final static RecentFiles MYRECENTFILES = new RecentFiles(INSTANCE, 10);
-
     public final static String MAPLAYER_PREFIX = "maplayer";
     public final static String BASELAYER_PREFIX = "baselayer";
     public final static String OVERLAY_PREFIX = "overlay";
@@ -159,114 +151,60 @@ public enum GPXEditorPreferences implements IPreferencesStore {
     public static final String PREF_STRING_SUFFIX = " ]";
     public static final String PREF_STRING_SEP = " ::: ";
 
+    private static final NodePreferencesStore STORE = new NodePreferencesStore(preferencesNode());
+
+    private static final RecentFiles MYRECENTFILES = new RecentFiles(STORE, 10);
+
     private final String myPrefKey;
     private final String myDefaultValue;
-    private final Class myClass;
+    private final Class<?> myClass;
 
-    private GPXEditorPreferences(final String key, final String defaultValue, final Class classP) {
+    private GPXEditorPreferences(final String key, final String defaultValue, final Class<?> classP) {
         myPrefKey = key;
         myDefaultValue = defaultValue;
         myClass = classP;
     }
 
-    public String getAsString() {
-        return get(myPrefKey, myDefaultValue);
-    }
-    
-    public <T> T getAsType() {
-        // TODO: check type against own class - needs add Class<?> variable...
-        
-        // see https://ideone.com/WtNDN2 for the general idea
-        try {
-            return ObjectsHelper.uncheckedCast(GeneralParser.parse(getAsString(), ObjectsHelper.uncheckedCast(myClass)));
-        } catch (Exception ex) {
-            return getDefaultAsType();
+    // TFE, 20261129: tests use their own node (set by the Gradle test tasks) - the real settings stay untouched
+    private static Preferences preferencesNode() {
+        final String testNode = System.getProperty("gpxeditor.preferences");
+        if (testNode != null && !testNode.isBlank()) {
+            return Preferences.userRoot().node(testNode);
         }
-    }
-    
-    public <T> void put(final T value) {
-        put(myPrefKey, value.toString());
-    }
-    
-    public <T> T getDefaultAsType() {
-        // TODO: check type against own class - needs add Class<?> variable...
-        
-        // see https://ideone.com/WtNDN2 for the general idea
-        return ObjectsHelper.uncheckedCast(GeneralParser.parse(myDefaultValue, ObjectsHelper.uncheckedCast(myClass)));
+        return Preferences.userNodeForPackage(GPXEditorManager.class);
     }
 
+    /**
+     * @return the store of all preferences of GPXEditor - also for TableViewPreferences, map layers and the like
+     */
+    public static NodePreferencesStore store() {
+        return STORE;
+    }
+
+    /**
+     * @return the recently opened gpx files
+     */
     public static RecentFiles getRecentFiles() {
         return MYRECENTFILES;
     }
 
-    private static String getImpl(final String key, final String defaultValue) {
-        String result = defaultValue;
-
-        try {
-            result= MYPREFERENCES.get(key, defaultValue);
-        } catch (SecurityException ex) {
-            Logger.getLogger(GPXEditorManager.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-        return result;
-    }
     @Override
-    public String get(final String key, final String defaultValue) {
-        return getImpl(key, defaultValue);
+    public String getKey() {
+        return myPrefKey;
     }
 
-    private static void putImpl(final String key, final String value) {
-        MYPREFERENCES.put(key, value);
-    }
     @Override
-    public void put(final String key, final String value) {
-        putImpl(key, value);
+    public String getDefaultValue() {
+        return myDefaultValue;
     }
 
-    private static void clearImpl() {
-        try {
-            MYPREFERENCES.clear();
-        } catch (BackingStoreException ex) {
-            Logger.getLogger(GPXEditorPreferences.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
     @Override
-    public void clear() {
-        clearImpl();
-    }
-    
-    private static void removeImpl(String key) {
-        MYPREFERENCES.remove(key);
-    }
-    @Override
-    public void remove(String key) {
-        removeImpl(key);
+    public Class<?> getValueClass() {
+        return myClass;
     }
 
-    private static void exportPreferencesImpl(final OutputStream os) {
-        try {
-            MYPREFERENCES.exportSubtree(os);
-        } catch (BackingStoreException | IOException ex) {
-            Logger.getLogger(GPXEditorPreferences.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
     @Override
-    public void exportPreferences(final OutputStream os) {
-        exportPreferencesImpl(os);
-    }
-
-    private void importPreferencesImpl(final InputStream is) {
-        try {
-            Preferences.importPreferences(is);
-            // TFE, 20230411: that dosn't set all the preference variables!
-            // callback to GPXEditor is required to re-init the whole application!
-            // that can't be done here but needs to be done by the caller
-        } catch (InvalidPreferencesFormatException | IOException ex) {
-            Logger.getLogger(GPXEditorPreferences.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
-    @Override
-    public void importPreferences(final InputStream is) {
-        importPreferencesImpl(is);
+    public IPreferencesStore getStore() {
+        return STORE;
     }
 }

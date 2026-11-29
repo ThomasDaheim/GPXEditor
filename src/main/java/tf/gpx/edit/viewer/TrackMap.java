@@ -685,7 +685,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
 //                System.out.println("  Overlays loaded: " + Instant.now());
 
         // TFE, 20180901: load stored values for track & height map
-        GPXTrackviewer.getInstance().loadPreferences(GPXEditorPreferences.INSTANCE);
+        GPXTrackviewer.getInstance().loadPreferences(GPXEditorPreferences.store());
     }
     
     private void handleMouseCntrlPressed(final MouseEvent event) {

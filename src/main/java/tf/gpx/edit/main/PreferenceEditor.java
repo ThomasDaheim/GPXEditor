@@ -744,7 +744,7 @@ public class PreferenceEditor extends AbstractStage {
                             buttonCancel);
 
             if (doAction.isPresent() && doAction.get().equals(buttonClear)) {
-                GPXEditorPreferences.INSTANCE.clear();
+                GPXEditorPreferences.store().clear();
             }
             
         });
@@ -987,7 +987,7 @@ public class PreferenceEditor extends AbstractStage {
         }
         
         // TFE, 20200625: for map layers we only need to populate MapLayerUsage once we have add / delete since MapLayer is modified directly in the MapLayerTable
-        MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.INSTANCE);
+        MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
         GPXEditorPreferences.BREAK_DURATION.put(Math.max(Integer.valueOf("0"+breakText.getText().trim()), 0));
         GPXEditorPreferences.ROUTING_API_KEY.put(routingApiKeyText.getText().trim());
         GPXEditorPreferences.ROUTING_PROFILE.put(EnumHelper.getInstance().selectedEnumChoiceBox(TrackMap.RoutingProfile.class, profileChoiceBox).name());
@@ -1060,7 +1060,7 @@ public class PreferenceEditor extends AbstractStage {
         
         // TFE, 20200626: use methods from PreferenceStore
         try (final BufferedOutputStream os = new BufferedOutputStream(new FileOutputStream(fileName))) {
-            GPXEditorPreferences.INSTANCE.exportPreferences(os);
+            GPXEditorPreferences.store().exportPreferences(os);
         } catch (IOException ex) {
             Logger.getLogger(PreferenceEditor.class.getName()).log(Level.SEVERE, null, ex);
         }
@@ -1078,7 +1078,7 @@ public class PreferenceEditor extends AbstractStage {
 
         // TFE, 20200626: use methods from PreferenceStore
         try (final BufferedInputStream is = new BufferedInputStream(new FileInputStream(fileName))) {
-            GPXEditorPreferences.INSTANCE.importPreferences(is);
+            GPXEditorPreferences.store().importPreferences(is);
         } catch (IOException ex) {
             Logger.getLogger(PreferenceEditor.class.getName()).log(Level.SEVERE, null, ex);
         }

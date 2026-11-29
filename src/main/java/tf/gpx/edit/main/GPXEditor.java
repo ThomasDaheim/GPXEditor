@@ -421,7 +421,7 @@ public class GPXEditor implements Initializable {
         
         // TFE, 20200713: needs to happen before map gets loaded
         // TFE, 20220402: do as first thing since leaflet rendering takes some time and every millisecond helps
-        MapLayerUsage.getInstance().loadPreferences(GPXEditorPreferences.INSTANCE);
+        MapLayerUsage.getInstance().loadPreferences(GPXEditorPreferences.store());
         TrackMap.getInstance().initMap();
 
         // TF, 20170720: store and read divider positions of panes
@@ -440,8 +440,8 @@ public class GPXEditor implements Initializable {
         initDoUndo();
         
         // load stored values for tableviews
-        gpxFileList.loadPreferences(GPXEditorPreferences.INSTANCE);
-        gpxWaypoints.loadPreferences(GPXEditorPreferences.INSTANCE);
+        gpxFileList.loadPreferences(GPXEditorPreferences.store());
+        gpxWaypoints.loadPreferences(GPXEditorPreferences.store());
         
         // they all need to be able to do something in the editor
         GPXFileHelper.getInstance().setCallback(this);
@@ -537,12 +537,12 @@ public class GPXEditor implements Initializable {
         GPXEditorPreferences.RECENTCENTRALDIVIDERPOS.put(splitPane.getDividerPositions()[0]);
         
         // store values for tableviews
-        gpxFileList.savePreferences(GPXEditorPreferences.INSTANCE);
-        gpxWaypoints.savePreferences(GPXEditorPreferences.INSTANCE);
+        gpxFileList.savePreferences(GPXEditorPreferences.store());
+        gpxWaypoints.savePreferences(GPXEditorPreferences.store());
 
         // TFE, 20180901: store values for track & height map
-        GPXTrackviewer.getInstance().savePreferences(GPXEditorPreferences.INSTANCE);
-        MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.INSTANCE);
+        GPXTrackviewer.getInstance().savePreferences(GPXEditorPreferences.store());
+        MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
     }
     
     public Window getWindow() {
@@ -825,7 +825,7 @@ public class GPXEditor implements Initializable {
         recentFilesMenu.getItems().clear();
 
         // most recent file that was opened
-        final List<String> recentFiles = GPXEditorPreferences.INSTANCE.getRecentFiles().getRecentFiles();
+        final List<String> recentFiles = GPXEditorPreferences.getRecentFiles().getRecentFiles();
         
         if (recentFiles.size() > 0) {
             for (String file : recentFiles) {
