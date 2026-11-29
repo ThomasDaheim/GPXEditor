@@ -70,6 +70,10 @@ Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinat
   `GPXAssignElevationWorker` setzt bei „nur fehlende Höhen“ genau die vorhandenen (Zeile 180); `LineStyle.setWidth`
   schreibt die Breite zweimal (Zeile 352 ff.); die Version im About-Dialog steht fest im Code (`GPXEditor.java`,
   `lateInitialize`) neben der in `build.gradle` – seit 29.11.2026 beide 6.0.
+- Messung zu F2 (29.11.2026): GPXEditors „Average neighbours“ gegen GeoHelpers „Bilinear“ – auf Alpen-Kacheln im
+  Mittel 1,3–2,0 m Unterschied (95 % unter 6,3 m); gegen SRTM1 als Referenz ist Bilinear überall genauer, deutlich auf
+  West-Kacheln (N34W085: 3,1 m alt, 1,3 m neu), wo das alte Verfahren schlechter als „Nearest“ ist. Details in
+  [Plan 2a](../plans/2026-11-29-plan-2a-hoehe-zentral.md), Entscheidung 3.
 - Fund aus Plan 1 (29.11.2026): Wird GPXEditor geschlossen, bevor die Karte geladen ist, wirft `GPXEditor.stop()` eine
   NPE in `TrackMap.getOverlaysForBaselayer` – die Map-Layer-Einstellungen werden dann nicht gespeichert (offen, Plan 3).
   Außerdem lud `TrackMap` (Singleton) bei einer zweiten Initialisierung die Seite neu, übersprang aber wegen
