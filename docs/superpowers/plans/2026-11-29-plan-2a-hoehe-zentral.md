@@ -67,7 +67,7 @@
 
 ### Task 2: GeoHelper – Kachel-Cache und Kachelnamen
 
-**Files (GeoHelper):** Modify `SrtmElevationProvider.java`, `SrtmTile.java`; Test `SrtmElevationProviderTest.java`, `SrtmTileTest.java`
+**Files (GeoHelper):** Modify `SrtmElevationProvider.java`, `SrtmTile.java`, `SrtmInterpolation.java`, `SrtmFormat.java` (`toString()` = `label()` – GPXEditors `EnumHelper` beschriftet Radio-Buttons und Auswahllisten mit `toString()`; GeoTagger nutzt schon `label()`); Test `SrtmElevationProviderTest.java`, `SrtmTileTest.java`, `SrtmFormatTest`/`SrtmInterpolationTest` (`toStringIsLabel`)
 
 **Interfaces:**
 - Produces: `public SrtmElevationProvider(Path folder, SrtmInterpolation interpolation, int maxTiles)` (der bisherige Konstruktor ruft ihn mit 8); `public static int SrtmTile.latitude(String name)` und `public static int SrtmTile.longitude(String name)` – Südwest-Ecke der Kachel, Umkehrung von `name(LatLon)`, `IllegalArgumentException` bei ungültigem Namen.
@@ -94,7 +94,7 @@
 ### Task 4: GPXEditor – Höhen-Fassade auf GeoHelper
 
 **Files (GPXEditor):**
-- Modify: `build.gradle` (`implementation 'tf.GeoHelper:GeoHelper:1.1'`, `includeGroup 'tf.GeoHelper'`; `geojson-jackson` entfernen), `elevation/ElevationProvider.java` (neu implementiert), `elevation/ElevationProviderBuilder.java` (Test-Naht), `elevation/SRTMDataOptions.java` (`SrtmInterpolation` statt `SRTMDataAverage`, kein Reader), `elevation/ElevationProviderOptions.java` (`ElevationSource toElevationSource()` an `LookUpMode`), `helper/GPXEditorPreferences.java` (`SRTM_INTERPOLATION("srtmInterpolation", …)`, `SRTM_DOWNLOAD_FORMAT` auf `SrtmFormat`, `SRTM_DATA_AVERAGE` bleibt nur für die Migration), `main/PreferenceEditor.java:128-132,888-889,940-942`, `elevation/AssignElevation.java`, `elevation/FindElevation.java`, `panorama/Panorama.java:84-86`, `panorama/PanoramaRays.java:80-82`, `elevation/SRTMDataViewer_fxyz3d.java:177-178` (Enum-Tausch)
+- Modify: `build.gradle` (`implementation 'tf.GeoHelper:GeoHelper:1.1'`, `includeGroup 'tf.GeoHelper'`; `geojson-jackson` entfernen), `elevation/ElevationProvider.java` (neu implementiert), `elevation/ElevationProviderBuilder.java` (Test-Naht), `elevation/SRTMDataOptions.java` (`SrtmInterpolation` statt `SRTMDataAverage`, kein Reader), `elevation/ElevationProviderOptions.java` (`ElevationSource toElevationSource()` an `LookUpMode`), `helper/GPXEditorPreferences.java` (`SRTM_INTERPOLATION("srtmInterpolation", …)`, `SRTM_DOWNLOAD_FORMAT` auf `SrtmFormat`, `SRTM_DATA_AVERAGE` bleibt nur für die Migration), `main/PreferenceEditor.java:128-132,311-314,888-889,940-942` (Beschriftung „SRTM data average:“ → „SRTM interpolation:“, Tooltip „SRTM interpolation between the grid points“), `elevation/AssignElevation.java:200` und `elevation/FindElevation.java:190` („SRTM averaging mode:“ → „SRTM interpolation:“; Radio-Buttons zeigen GeoHelpers Labels „Nearest grid point“ / „Bilinear“), `panorama/Panorama.java:84-86`, `panorama/PanoramaRays.java:80-82`, `elevation/SRTMDataViewer_fxyz3d.java:177-178` (Enum-Tausch)
 - Delete: `SRTMElevationService`, `SRTMDataStore`, `SRTMDataReader`, `ISRTMDataReader`, `SRTMData`, `OpenElevationService`; Tests `TestSRTMDataReader`, `TestOpenElevationService`, `TestSRTM` (Offline-Teile wandern nach `TestElevationProvider`)
 - Test: `src/test/java/tf/gpx/edit/elevation/TestElevationProvider.java` (neu geschrieben, offline), `TestSRTMInterpolationPreference.java`
 
@@ -133,7 +133,7 @@
 - [ ] **Step 1: Failing tests**
   - `TestAssignElevationWorker.missingOnlyKeepsExistingElevation`: Track mit Punkt A (Höhe 500) und Punkt B (ohne Höhe) über Everest-Kachel, `MISSING_ONLY`, SRTM_ONLY ⇒ A bleibt 500, B = 8840.
   - `TestAssignElevationWorker.requiredTilesAreNamedLikeGeoHelper`: Punkte in vier Quadranten ⇒ `getRequiredSRTMDataFiles()` = `SrtmTile.name(...)`.
-  - `AssignElevationUiTest.downloadGoesToFolderOfTheDialogAndAllTiles` (`@Tag("UI")`): Dialog mit zwei fehlenden Kacheln, Pfadfeld auf `@TempDir` gesetzt (nicht gespeichert), Fake-`FileDownload` wirft für jede URI `FileNotOnServerException` und merkt sich die Ziele ⇒ beide Kacheln versucht, alle Ziele im TempDir; Meldung nennt beide Kacheln. Aufrufe per `fire()`/direkt, keine Robot-Klicks.
+  - `AssignElevationUiTest.downloadGoesToFolderOfTheDialogAndAllTiles` (`@Tag("UI")`): Dialog mit zwei fehlenden Kacheln, Pfadfeld auf `@TempDir` gesetzt (nicht gespeichert), Fake-`FileDownload` wirft für jede URI `FileNotOnServerException` und merkt sich die Ziele ⇒ beide Kacheln versucht, alle Ziele im TempDir; Meldung nennt beide Kacheln. Zusätzlich: Beschriftung „SRTM interpolation:“ und Radio-Buttons „Nearest grid point“ / „Bilinear“. Aufrufe per `fire()`/direkt, keine Robot-Klicks.
 - [ ] **Step 2: RED** – `gradlew build uiTest '-PuiTests=tf.gpx.edit.elevation.AssignElevationUiTest'` → FAIL.
 - [ ] **Step 3: Implementieren.**
 - [ ] **Step 4: GREEN** – derselbe Aufruf grün mit `-PofflineCheck`.
