@@ -195,6 +195,15 @@ public class GPXEditorManager extends Application {
        }
     }
     
+    /**
+     * TFE, 20261129: for the UI tests - the controller is created in a runLater of start() (plan 1).
+     *
+     * @return the controller of the main window or null as long as it isn't loaded
+     */
+    GPXEditor getController() {
+        return myGPXEditor;
+    }
+
     @Override
     public void stop() {
         // TF, 20161103: store and read height, width of scene and divider positions of splitpane

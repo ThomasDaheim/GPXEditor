@@ -2069,6 +2069,14 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
         }
         return getBaselayer().get(layerIndex).getKey();
     }
+    /**
+     * TFE, 20261129: e.g. for the UI tests - before that the map can't be asked for its layers (plan 1).
+     *
+     * @return true once the map page and its scripts are loaded and the layers are set
+     */
+    public boolean isInitialized() {
+        return isInitialized;
+    }
     private void setCurrentBaselayer(final String layerKey) {
         if (isInitialized) {
             // get index from layer key

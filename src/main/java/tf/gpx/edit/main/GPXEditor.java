@@ -1473,7 +1473,8 @@ public class GPXEditor implements Initializable {
 
         return true;
     }
-    private Boolean closeAllFiles() {
+    // TFE, 20261129: package visible for the UI tests - they reuse one started GPXEditor (plan 1)
+    Boolean closeAllFiles() {
         Boolean result = true;
         
         // check fo changes that need saving by closing all files

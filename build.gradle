@@ -63,6 +63,8 @@ plugins {
     // https://github.com/ben-manes/gradle-versions-plugin
     // task: dependencyUpdates
     id 'com.github.ben-manes.versions' version '0.53.0'
+    // a UI test that fails is repeated once in the same run - same as GeoTagger (plan 1)
+    id 'org.gradle.test-retry' version '1.6.4'
 }
 
 def appName='GPXEditor'
@@ -184,6 +186,9 @@ dependencies {
     testImplementation 'org.junit.platform:junit-platform-suite-engine'
     // Gradle 9 doesn't provide the launcher automatically anymore
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // TFE, 20261129: UI tests - TestFX needs hamcrest to compile lookup(...) calls (plan 1, same as GeoTagger)
+    testImplementation 'org.testfx:testfx-junit5:4.0.18'
+    testImplementation 'org.hamcrest:hamcrest:3.0'
     // TFE, 20210216: capture System.err() easily
     testImplementation 'com.github.stefanbirkner:system-lambda:1.2.1'
 }
@@ -314,24 +319,34 @@ tasks.named('run', JavaExec) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Tests (TFE, 20261129 - plan 1, same setup as GeoTagger)
 //   gradlew test                      -> all tests without the tags "UI" and "Online" - no internet, no windows
-//   gradlew onlineTest                -> only the tests that need the internet (tag "Online") - they need the API keys
+//   gradlew uiTest                    -> only @Tag("UI"), without screen (Monocle): nothing to see, the PC can be used
+//                                        meanwhile, 3 test JVMs at once
+//   gradlew uiTestScreen              -> the same on the screen - opens windows, the robot moves the mouse: hands off!
+//                                        once per plan before the manual check (layout, focus, Windows scaling)
+//   gradlew build uiTest -PuiTests=<class>[,<class>.<method>...] -> unit tests and some UI tests in one call
+//   a failed UI test is repeated once in the same run (test-retry) and listed as flaky in the report
+//   gradlew onlineTest               -> only the tests that need the internet (tag "Online") - they need the API keys
 //                                        (routingApiKey, matchingApiKey) and SRTMDataPath in the test preferences node
 //   gradlew test -PofflineCheck       -> test with all http(s) traffic sent to a closed port - proves that test needs
 //                                        no internet
 //   gradlew test --tests <class>      -> exactly that class or suite (e.g. from NetBeans), all tags included
-//   suites for NetBeans: tf.gpx.edit.testsuites.NonUITests
+//   suites for NetBeans: tf.gpx.edit.testsuites.NonUITests / UITests
 // all test tasks use their own preferences node tf/gpx/edit/test - the real settings of GPXEditor stay untouched
 // ---------------------------------------------------------------------------------------------------------------------
 // with --tests (a single class or suite) everything selected runs; without it the suites are left out - otherwise the
 // suite would run all tests a second time
 def testsFiltered = gradle.startParameter.taskRequests.any { it.args.contains('--tests') }
+// TestFX reads the application parameters via JavaFX internals
+def testJvmFlags = jvmFlags + ['--add-opens', 'javafx.graphics/com.sun.javafx.application=ALL-UNNAMED']
 
 tasks.withType(Test).configureEach {
     jvmArgumentProviders.add(objects.newInstance(ModulePathArgumentProvider).tap { modulePath.from(javafxJars) })
     jvmArgumentProviders.add(objects.newInstance(ModulePathArgumentProvider).tap { option = '--upgrade-module-path'; modulePath.from(jsobjectJar) })
-    jvmArgs(jvmFlags)
+    jvmArgs(testJvmFlags)
     enableAssertions = true
     systemProperty 'gpxeditor.preferences', 'tf/gpx/edit/test'
+    // TestFX moves the mouse with the AWT robot
+    systemProperty 'java.awt.headless', 'false'
 
     // https://stackoverflow.com/a/35467005
     testLogging.showStandardStreams = true
@@ -366,6 +381,75 @@ tasks.register('onlineTest', Test) {
         excludeEngines 'junit-platform-suite'
     }
     mustRunAfter 'test'
+}
+
+// -PuiTests=<class>[,<class>.<method>...] for uiTest and uiTestScreen
+def uiTestFilter = providers.gradleProperty('uiTests').map { it.split(',').collect { it.trim() }.findAll { !it.isEmpty() } }
+
+// what both UI test tasks have in common
+def configureUiTests = { Test task ->
+    task.group = 'verification'
+    task.testClassesDirs = sourceSets.test.output.classesDirs
+    task.classpath = sourceSets.test.runtimeClasspath
+    task.useJUnitPlatform {
+        includeTags 'UI'
+        excludeEngines 'junit-platform-suite'
+    }
+    uiTestFilter.getOrElse([]).each { task.filter.includeTestsMatching(it) }
+    // with the configuration cache Gradle runs tasks of one project in parallel - the unit tests and the UI tests share
+    // the preferences node tf/gpx/edit/test, the unit tests come first
+    task.mustRunAfter 'test'
+    // a test passing in the second attempt makes the run green - it is listed in the report as flaky
+    task.retry {
+        maxRetries = 1
+        maxFailures = 5
+        failOnPassedAfterRetry = false
+    }
+}
+
+// UI tests without screen: Monocle headless, glass robot instead of AWT - TestFX's Monocle 21.0.2 patched into
+// javafx.graphics of JavaFX 25 (not officially supported: after a JavaFX update use uiTestScreen until it works again)
+configurations {
+    monocle
+}
+dependencies {
+    monocle 'org.testfx:openjfx-monocle:21.0.2'
+}
+abstract class PatchModuleArgumentProvider implements CommandLineArgumentProvider {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getPatch()
+
+    @Override
+    Iterable<String> asArguments() {
+        return ['--patch-module', 'javafx.graphics=' + patch.asPath]
+    }
+}
+tasks.register('uiTest', Test) {
+    description = 'Runs the UI tests without screen (Monocle) - 3 test JVMs at once, the PC can be used meanwhile.'
+    configureUiTests(it)
+    jvmArgumentProviders.add(objects.newInstance(PatchModuleArgumentProvider).tap { patch.from(configurations.monocle) })
+    jvmArgs '--add-exports', 'javafx.graphics/com.sun.glass.ui.monocle=ALL-UNNAMED',
+            '--add-exports', 'javafx.graphics/com.sun.glass.ui=ALL-UNNAMED',
+            '--add-opens', 'javafx.graphics/com.sun.glass.ui=ALL-UNNAMED',
+            '--add-opens', 'javafx.graphics/com.sun.glass.ui.monocle=ALL-UNNAMED'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'testfx.robot', 'glass'
+    systemProperty 'testfx.headless', 'true'
+    systemProperty 'glass.platform', 'Monocle'
+    systemProperty 'monocle.platform', 'Headless'
+    systemProperty 'prism.order', 'sw'
+    systemProperty 'prism.text', 't2k'
+    // the window of GPXEditor is larger than the default screen of 1280 x 800
+    systemProperty 'headless.geometry', '1920x1200-32'
+    // no shared screen: several test JVMs at once, each with its own preferences node (UiTestSupport)
+    maxParallelForks = providers.gradleProperty('uiForks').map { it as int }.getOrElse(3)
+    systemProperty 'gpxeditor.preferences.perWorker', 'true'
+}
+
+tasks.register('uiTestScreen', Test) {
+    description = 'Runs the UI tests on the screen - opens windows, keep hands off mouse and keyboard.'
+    configureUiTests(it)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
