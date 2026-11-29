@@ -44,7 +44,7 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 
 | Plan | Inhalt | Status |
 |------|--------|--------|
-| [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | umgesetzt 29.11.2026 (6c44e68..), manuelle Prüfung offen |
+| [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
 | 2 Dienste & ExifTool | SRTM/openrouteservice/Mapbox aus GeoHelper 1.1, MakeImageJSON auf ExifToolHelper, openelevation-Bug und Download-Fehler | offen |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
