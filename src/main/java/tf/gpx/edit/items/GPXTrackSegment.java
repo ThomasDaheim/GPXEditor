@@ -525,4 +525,14 @@ public class GPXTrackSegment extends GPXMeasurable {
             myEndTime = null;
         }
     }
+
+    // TFE, 20261129: a waypoint got another elevation or position - e.g. "Assign elevation" (finding at the check of plan 2a)
+    @Override
+    protected void waypointValuesChanged() {
+        myLength = null;
+        myCumulativeAscent = null;
+        myCumulativeDescent = null;
+        myMinHeight = null;
+        myMaxHeight = null;
+    }
 }

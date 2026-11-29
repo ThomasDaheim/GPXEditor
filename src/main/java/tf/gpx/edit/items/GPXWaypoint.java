@@ -755,6 +755,19 @@ public class GPXWaypoint extends GPXLineItem implements IGeoCoordinate  {
     public void setElevation(final double elevation) {
         myWaypoint.setElevation(elevation);
         setHasUnsavedChanges();
+        valuesChanged();
+    }
+
+    // TFE, 20261129: cached values depend on elevation & position of me and my predecessor - after "Assign elevation"
+    // slope, +dH / -dH and the height chart stayed at the old values (finding at the check of plan 2a)
+    private void valuesChanged() {
+        myDataCache.clear();
+        if (myNextGPXWaypoint != null) {
+            myNextGPXWaypoint.myDataCache.clear();
+        }
+        if (myGPXParent != null) {
+            myGPXParent.waypointValuesChanged();
+        }
     }
     
     @Override
@@ -774,12 +787,14 @@ public class GPXWaypoint extends GPXLineItem implements IGeoCoordinate  {
     public void setLatitude(final double latitude) {
         myWaypoint.setLatitude(latitude);
         setHasUnsavedChanges();
+        valuesChanged();
     }
-    
+
     @Override
     public void setLongitude(final double longitude) {
         myWaypoint.setLongitude(longitude);
         setHasUnsavedChanges();
+        valuesChanged();
     }
 
     @Override

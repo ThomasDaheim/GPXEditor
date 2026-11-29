@@ -331,7 +331,16 @@ public class SRTMDataViewer_fxyz3d {
         if (hgtFiles.isEmpty()) {
             return;
         }
-        
+        showSRTMData(hgtFiles);
+    }
+
+    /**
+     * TFE, 20261129: the chosen files - separate from the file chooser for the UI tests.
+     *
+     * @param hgtFiles SRTM files (.hgt) to show
+     */
+    void showSRTMData(final List<File> hgtFiles) {
+
         String hgtFileName;
         // check if really hgt content
         for (File hgtFile : hgtFiles) {
@@ -500,7 +509,9 @@ public class SRTMDataViewer_fxyz3d {
                     }
             }
         }
-        if (CollectionUtils.isEmpty(lines)) {
+        // TFE, 20261129: only an item without anything to draw stops here - "Show SRTM data" has no item and no lines at
+        // all and showed no window since 20240109 (finding at the check of plan 2a)
+        if (gpxLineItem != null && CollectionUtils.isEmpty(lines)) {
             return;
         }
 

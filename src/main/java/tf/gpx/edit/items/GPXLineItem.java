@@ -372,6 +372,13 @@ public abstract class GPXLineItem implements IStylableItem {
     // update numbering for changed list
     public abstract void updateListValues(final ObservableList list);
 
+    /**
+     * TFE, 20261129: the elevation or position of one of my waypoints has changed - values calculated from them (length,
+     * ascent, min / max height, ...) have to be calculated again. Nothing is cached here; segments and routes override.
+     */
+    protected void waypointValuesChanged() {
+    }
+
     // comparator for sorting columns as numerical values
     public static Comparator<String> getAsNumberComparator() {
         return (String id1, String id2) -> {
