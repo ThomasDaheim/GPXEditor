@@ -1,0 +1,71 @@
+# GPXEditor – Umstellung auf die GeoTagger-Bibliotheken, Backlog, Wiki
+
+Lebende Spec dieser Runde (begonnen 29.11.2026). Jeder Plan ergänzt hier seine Entscheidungen mit Datum.
+Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und Versionen macht der Nutzer.
+
+## Ziel
+
+1. Gemeinsamen Code von GPXEditor und GeoTagger zentralisieren: Karte und Geodienste in GeoHelper, ExifTool-Zugriff in
+   ExifToolHelper, Einstellungen über JavaHelpers `NodePreferencesStore` + `ITypedPreference`.
+2. Backlog aus der Obsidian-Liste des Nutzers abarbeiten.
+3. Hilfe-Wiki auf den heutigen Stand bringen, mit Screenshots der neuen Karte.
+
+## Regeln
+
+- **Abgrenzung (Entscheidung 29.11.2026, R1):** zentral ist, was beide Apps nutzen. Was nur GPXEditor braucht, bleibt in
+  GPXEditor – Map-Matching, Mapbox-Vorwärtssuche, `TimeZoneProvider` (GeoTagger ermittelt bewusst keine Zeitzone aus
+  Koordinaten), Routing, Playback, Charts, Heatmap, 3D-Viewer, Panorama.
+- **Versionen (29.11.2026, R2):** GeoHelper wird als 1.1 weiterentwickelt (vom Nutzer angelegt), GeoTagger ebenfalls 1.1.
+  ExifToolHelper bleibt 1.0, solange dort nichts geändert werden muss.
+- Qualität: Lizenzkopf in jeder .java-Datei, vollständiges Javadoc, keine Compiler-Warnungen (auch in Tests), TDD mit RED
+  zuerst, Tests ohne Netz, ohne echte Fremdprogramme und ohne die echten Einstellungen des Nutzers.
+- UI-Sprache bleibt Englisch.
+
+## Entscheidungen
+
+| Nr | Datum | Entscheidung |
+|----|-------|--------------|
+| F1 | 29.11.2026 | Karte: GeoHelpers `LeafletMapView` wird die gemeinsame Basis (Leaflet-Aufbau, Layer mit Overlays und Layer-Typ, Marker inkl. eigener Icons, Tracklinien, Ctrl-Rechteckauswahl, JS↔Java-Rückrufe) mit Erweiterungspunkten (Skripte/Styles nachladen, zusammensetzbares Callback-Objekt). `TrackMap` erbt davon und behält das GPXEditor-Eigene. Vorher Charakterisierungstests für `TrackMap`. |
+| F2 | 29.11.2026 | Höhe/SRTM: GPXEditors SRTM-Lesecode entfällt zugunsten von GeoHelpers `SrtmTile`/`SrtmElevationProvider` (einstellbarer Cache, lesender Rasterzugriff für den 3D-Viewer). Die Kombination „SRTM zuerst, dann openrouteservice“ inkl. 1000er-Blöcken und Pause wandert als eigener Provider nach GeoHelper und ersetzt auch GeoTaggers `AltitudeServiceFactory`-Logik. GPXEditor interpoliert danach bilinear statt mit seinem Abstandsmittel. |
+| F3 | 29.11.2026 | Mapbox Reverse: `Place` in GeoHelper bekommt optionale Felder Postleitzahl, Adresse, District; `LatLonInfoViewer` nutzt GeoHelpers Reverse-Geocoder (damit auch GeoNames). Vorwärtssuche und Matching bleiben in GPXEditor. |
+| F4 | 29.11.2026 | ExifTool-Pfad als neue Einstellung, beim ersten Start über PATH bzw. den winget-Ordner gesucht (wie GeoTagger). |
+| F5 | 29.11.2026 | Netztests: in Plan 1 mit Tag `Online` aus `build` ausgeschlossen; in Plan 2 durch Offline-Tests mit Fakes ersetzt bzw. entfernt, wo GeoHelper den Code übernimmt. |
+| F6 | 29.11.2026 | UI-Test-Infrastruktur (TestFX, Monocle, `uiTest`/`uiTestScreen`, test-retry) in Plan 1, nach dem Vorbild von GeoTagger. |
+| F7 | 29.11.2026 | Track invertieren: Zeiten spiegeln, t' = Start + Ende − t je invertiertem Element; Dauer bleibt positiv und gleich lang. |
+
+Noch offen (bis zu den jeweiligen Plänen): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format), F9 Undo-Umfang
+(Vorschlag: alle Aktionen ohne Undo inkl. Merge Files, ohne Schließen; ein Schritt je betroffener Datei), F10 Layer-Gruppen
+(Vorschlag: Leaflet.Control.Layers.Tree, Gruppenfeld in `MapLayer`), F11 LocusMap (Beispieldateien, Attributliste),
+F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Seite „Installation“, Online-Hilfe über
+`java.awt.Desktop`).
+
+## Pläne
+
+| Plan | Inhalt | Status |
+|------|--------|--------|
+| [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | geschrieben |
+| 2 Dienste & ExifTool | SRTM/openrouteservice/Mapbox aus GeoHelper 1.1, MakeImageJSON auf ExifToolHelper, openelevation-Bug und Download-Fehler | offen |
+| 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
+| 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
+| 5 Undo vervollständigen | | offen |
+| 6 LocusMap-Attribute | | offen |
+| 7 Wiki | wikiScreenshots, Seiten abgleichen, Backslash-Seite umbenennen | offen |
+
+Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinaten per Drag & Drop anzeigen, Android-UI (Gluon).
+
+## Befunde der Bestandsaufnahme (29.11.2026)
+
+- GPXEditors Karte: `TrackMap` (2290 Zeilen, Singleton, erbt von `tf.gpx.edit.leafletmap.LeafletMapView`), 18 JS→Java-Rückrufe
+  in `TrackMapCallback`, über 20 JS-Dateien/Plugins, Leaflet 1.8.0 aktiv (1.5.1/1.7.1/1.9.4 liegen als Altlast in den
+  Ressourcen). Keine Tests.
+- GeoHelpers `LeafletMapView`: `execScript`/`addStyle` privat, `jscallback` fest auf `MapCallback`; gleichnamige
+  JS-Funktionen `getLatLngForPoint`/`getPointForLatLng` in `GeoMap.js` und GPXEditors `MapHelper.js`; beide haben eine
+  eigene Ctrl-Rechteckauswahl.
+- SRTM: `SRTMDataStore` merkt fehlende Kacheln als `EMPTY` und liest sie nie wieder (wahrscheinliche Ursache des
+  openelevation-Bugs); `SRTMDownloader` bricht nach der ersten fehlgeschlagenen Kachel ab; „openelevation“ ist
+  `OpenElevationService` und ruft openrouteservice auf.
+- Zufallsfunde: `PreferenceEditor` speichert Cluster-Anzahl und -Dauer vertauscht (Zeile 1003 f.);
+  `GPXAssignElevationWorker` setzt bei „nur fehlende Höhen“ genau die vorhandenen (Zeile 180); `LineStyle.setWidth`
+  schreibt die Breite zweimal (Zeile 352 ff.); der About-Dialog zeigt fest „v6.0“, der Build ist 5.11.
+- Tests: 44 Testklassen ohne UI-Tests; jede Klasse läuft in `gradlew test` doppelt (einzeln und über die Suite
+  `NonUITests`); sieben Klassen gehen ins Netz; mehrere schreiben in die echten Einstellungen.
