@@ -45,7 +45,8 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 | Plan | Inhalt | Status |
 |------|--------|--------|
 | [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
-| 2 Dienste & ExifTool | SRTM/openrouteservice/Mapbox aus GeoHelper 1.1, MakeImageJSON auf ExifToolHelper, openelevation-Bug und Download-Fehler | offen |
+| [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | geschrieben 29.11.2026 |
+| 2b Mapbox & ExifTool | Mapbox-Reverse in `LatLonInfoViewer` über GeoHelper (`Place` + Postleitzahl/Adresse/District), MakeImageJSON auf ExifToolHelper | offen |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
 | 5 Undo vervollständigen | | offen |
