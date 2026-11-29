@@ -66,6 +66,7 @@ Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinat
   `OpenElevationService` und ruft openrouteservice auf.
 - Zufallsfunde: `PreferenceEditor` speichert Cluster-Anzahl und -Dauer vertauscht (Zeile 1003 f.);
   `GPXAssignElevationWorker` setzt bei „nur fehlende Höhen“ genau die vorhandenen (Zeile 180); `LineStyle.setWidth`
-  schreibt die Breite zweimal (Zeile 352 ff.); der About-Dialog zeigt fest „v6.0“, der Build ist 5.11.
+  schreibt die Breite zweimal (Zeile 352 ff.); die Version im About-Dialog steht fest im Code (`GPXEditor.java`,
+  `lateInitialize`) neben der in `build.gradle` – seit 29.11.2026 beide 6.0.
 - Tests: 44 Testklassen ohne UI-Tests; jede Klasse läuft in `gradlew test` doppelt (einzeln und über die Suite
   `NonUITests`); sieben Klassen gehen ins Netz; mehrere schreiben in die echten Einstellungen.
