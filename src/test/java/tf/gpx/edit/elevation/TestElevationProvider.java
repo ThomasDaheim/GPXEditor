@@ -158,6 +158,19 @@ public class TestElevationProvider {
     }
 
     @Test
+    public void srtmOnlyRemembersMissingTiles() throws IOException {
+        // final review of plan 2a: the panorama asks ~1 mio times - a missing tile must not cost file system calls each
+        // time; SRTM_ONLY providers are short-lived (panorama, 3D viewer)
+        final IElevationProvider provider = provider(ElevationProviderOptions.LookUpMode.SRTM_ONLY, SrtmInterpolation.NEAREST);
+        Assertions.assertEquals(Pair.of(false, IElevationProvider.NO_ELEVATION), provider.getElevationForCoordinate(EVEREST));
+
+        copyTiles("N27E086");
+        Assertions.assertEquals(Pair.of(false, IElevationProvider.NO_ELEVATION), provider.getElevationForCoordinate(EVEREST));
+        // a new one finds it
+        Assertions.assertEquals(Pair.of(true, 8840.0), provider(ElevationProviderOptions.LookUpMode.SRTM_ONLY, SrtmInterpolation.NEAREST).getElevationForCoordinate(EVEREST));
+    }
+
+    @Test
     public void invalidCoordinateHasNoElevation() {
         final IElevationProvider provider = provider(ElevationProviderOptions.LookUpMode.SRTM_FIRST, SrtmInterpolation.NEAREST);
 

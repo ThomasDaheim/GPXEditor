@@ -52,14 +52,11 @@ import jfxtras.styles.jmetro.JMetro;
 import jfxtras.styles.jmetro.Style;
 import org.apache.commons.collections4.CollectionUtils;
 import org.controlsfx.control.CheckListView;
-import tf.geo.LatLon;
 import tf.geo.service.FileDownload;
 import tf.geo.service.JdkFileDownload;
 import tf.geo.service.SrtmDownloader;
-import tf.geo.service.SrtmElevationProvider;
 import tf.geo.service.SrtmFormat;
 import tf.geo.service.SrtmInterpolation;
-import tf.geo.service.SrtmTile;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXLineItem;
@@ -418,7 +415,7 @@ public class AssignElevation extends AbstractStage  {
         
         // TFE, 20261129: GeoHelper checks the files (exist with the size of a tile) - nothing is remembered, so a
         // downloaded tile is found right away (plan 2a: the "openelevation after download & rescan" bug)
-        final List<String> missingDataFiles = missingTiles(visitor.getRequiredSRTMDataFiles(), srtmOptions.getSRTMDataPath()).stream()
+        final List<String> missingDataFiles = SrtmFiles.missingTiles(visitor.getRequiredSRTMDataFiles(), srtmOptions.getSRTMDataPath()).stream()
                 .map(tile -> tile + HGT_EXT).collect(Collectors.toList());
 
         // TFE, 20250103: we have the option of being called without UI - batter don't do anything stupid with the controls in that case...
@@ -441,23 +438,5 @@ public class AssignElevation extends AbstractStage  {
 //        System.setErr(err);
 
         return missingDataFiles.isEmpty();
-    }
-
-    /**
-     * @param tiles names of the required tiles, e.g. N46E011
-     * @param folder folder of the SRTM files
-     * @return the tiles without a file in the folder - all of them if the folder doesn't exist
-     */
-    static List<String> missingTiles(final List<String> tiles, final String folder) {
-        final List<LatLon> corners = tiles.stream()
-                // a point inside the tile - GeoHelper names the tiles by the point
-                .map(tile -> new LatLon(SrtmTile.latitude(tile) + 0.5, SrtmTile.longitude(tile) + 0.5))
-                .toList();
-        try {
-            // the interpolation doesn't matter here - the files aren't read
-            return new SrtmElevationProvider(Path.of(folder == null ? "" : folder), SrtmInterpolation.NEAREST).missingTiles(corners);
-        } catch (InvalidPathException ex) {
-            return tiles.stream().sorted().toList();
-        }
     }
 }

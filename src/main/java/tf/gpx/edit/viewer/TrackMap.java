@@ -333,17 +333,15 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
     // TFE, 20261129: panes, mouse handlers and context menu of the map exist - they survive a new map page
     private boolean isFxSetUp = false;
     
-    private final IElevationProvider elevationProvider;
-
     private TrackMap() {
         super();
-        
+
         currentMarker = null;
         currentGPXRoute = null;
-        
+
         // TFE, 20200121: show height with coordinate in context menu; try local SRTM data first to avoid remote calls
-        elevationProvider = new ElevationProviderBuilder(new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_FIRST)).build();
-        
+        // TFE, 20261129: the provider is built for each request - see getElevationForCoordinate()
+
         setVisible(false);
         
         getStylesheets().add(TrackMap.class.getResource("/GPXEditor_TrackMap.min.css").toExternalForm());
@@ -1180,7 +1178,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
             contextMenu.getProperties().put(KnowProperties.LATLON, latLon);
 
             // TFE, 20200121: show height with coordinate in context menu
-            final Pair<Boolean, Double> elevation = elevationProvider.getElevationForCoordinate(latLon);
+            final Pair<Boolean, Double> elevation = getElevationForCoordinate(latLon);
             if (elevation.getLeft()) {
                 latLon.setElevation(elevation.getRight());
                 showCord.setText(latLon.toString());
@@ -2090,6 +2088,19 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
         }
         return getBaselayer().get(layerIndex).getKey();
     }
+    /**
+     * TFE, 20261129: the elevation shown in the context menu of the map (plan 2a).
+     *
+     * @param coordinate a coordinate
+     * @return true and the elevation if one was found
+     */
+    public Pair<Boolean, Double> getElevationForCoordinate(final IGeoCoordinate coordinate) {
+        // built for each request: the SRTM folder, interpolation and API key of the preferences of now - they may have
+        // changed since the start (final review of plan 2a); a single click doesn't need the tile cache
+        return new ElevationProviderBuilder(new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_FIRST)).build()
+                .getElevationForCoordinate(coordinate);
+    }
+
     /**
      * TFE, 20261129: e.g. for the UI tests - before that the map can't be asked for its layers (plan 1).
      *

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.apache.commons.lang3.tuple.Pair;
@@ -65,6 +66,10 @@ public class ElevationProvider implements IElevationProvider {
     private final ElevationLookup lookup;
     // each problem is logged once - the panorama asks up to a million times
     private final Set<String> loggedProblems = new HashSet<>();
+    // TFE, 20261129: SRTM_ONLY providers are short-lived (panorama, 3D viewer, assign elevation) and ask very often - a
+    // missing tile (sea, incomplete folder) is remembered so that it doesn't cost file system calls each time (final
+    // review of plan 2a); the others must find a tile downloaded meanwhile (the "openelevation after download" bug)
+    private final Set<Integer> missingTiles = ConcurrentHashMap.newKeySet();
 
     // only my builder can create me
     protected ElevationProvider(final ElevationProviderOptions elevOpts, final SRTMDataOptions srtmOpts, final tf.geo.service.ElevationProvider ors) {
@@ -112,16 +117,28 @@ public class ElevationProvider implements IElevationProvider {
             return NONE;
         }
         final ElevationProviderOptions.LookUpMode mode = elevOptions.getLookUpMode();
-        if (ElevationProviderOptions.LookUpMode.SRTM_ONLY.equals(mode) || ElevationProviderOptions.LookUpMode.SRTM_FIRST.equals(mode)) {
+        final boolean srtmOnly = ElevationProviderOptions.LookUpMode.SRTM_ONLY.equals(mode);
+        if (srtmOnly || ElevationProviderOptions.LookUpMode.SRTM_FIRST.equals(mode)) {
+            final int tileKey = (int) Math.floor(latitude) * 1000 + (int) Math.floor(longitude);
+            if (srtmOnly && missingTiles.contains(tileKey)) {
+                return NONE;
+            }
             try {
                 final OptionalDouble value = srtm.elevations(List.of(position)).get(0);
                 if (value.isPresent()) {
                     return Pair.of(true, value.getAsDouble());
                 }
+                if (srtmOnly && srtm instanceof SrtmElevationProvider tiles && !tiles.missingTiles(List.of(position)).isEmpty()) {
+                    missingTiles.add(tileKey);
+                }
             } catch (GeoServiceException ex) {
                 log(ex.getMessage());
+                if (srtmOnly) {
+                    // no SRTM folder - nothing to find in this tile
+                    missingTiles.add(tileKey);
+                }
             }
-            if (ElevationProviderOptions.LookUpMode.SRTM_ONLY.equals(mode)) {
+            if (srtmOnly) {
                 return NONE;
             }
         }

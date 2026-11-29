@@ -26,9 +26,13 @@
 package tf.gpx.edit.worker;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tf.geo.LatLon;
 import tf.geo.service.SrtmInterpolation;
 import tf.geo.service.SrtmTile;
@@ -49,6 +53,39 @@ public class TestAssignElevationWorker {
         // "Always assign elevation"
         Assertions.assertTrue(GPXAssignElevationWorker.needsElevation(true, IElevationProvider.NO_ELEVATION));
         Assertions.assertTrue(GPXAssignElevationWorker.needsElevation(true, 500.0));
+    }
+
+    @Test
+    public void missingOnlyAsksOnlyForPointsWithoutElevation(@TempDir final Path folder) throws IOException {
+        // final review of plan 2a: the worker has to use the assign mode of its options - two points with, one without
+        // elevation; the SRTM folder is empty, so no elevation is found and nothing is written (no editor needed)
+        final Path gpx = folder.resolve("three.gpx");
+        Files.writeString(gpx, """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <wpt lat="46.5" lon="11.5"><ele>500</ele><name>A</name></wpt>
+                  <wpt lat="46.6" lon="11.6"><ele>600</ele><name>B</name></wpt>
+                  <wpt lat="46.7" lon="11.7"><name>C</name></wpt>
+                </gpx>
+                """);
+
+        final GPXAssignElevationWorker missingOnly = worker(ElevationProviderOptions.AssignMode.MISSING_ONLY, folder);
+        new GPXFile(gpx.toFile()).acceptVisitor(missingOnly);
+        Assertions.assertEquals(2, missingOnly.getAlreadyHeightCount());
+        Assertions.assertEquals(1, missingOnly.getNoHeightCount());
+
+        final GPXAssignElevationWorker always = worker(ElevationProviderOptions.AssignMode.ALWAYS, folder);
+        new GPXFile(gpx.toFile()).acceptVisitor(always);
+        Assertions.assertEquals(0, always.getAlreadyHeightCount());
+        Assertions.assertEquals(3, always.getNoHeightCount());
+    }
+
+    private static GPXAssignElevationWorker worker(final ElevationProviderOptions.AssignMode mode, final Path srtmFolder) {
+        return new GPXAssignElevationWorker(
+                new ElevationProviderOptions(mode, ElevationProviderOptions.LookUpMode.SRTM_ONLY),
+                new SRTMDataOptions(SrtmInterpolation.NEAREST, srtmFolder.toString()),
+                false,
+                GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
     }
 
     @Test

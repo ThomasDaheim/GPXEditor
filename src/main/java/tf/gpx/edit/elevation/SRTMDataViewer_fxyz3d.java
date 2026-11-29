@@ -292,7 +292,7 @@ public class SRTMDataViewer_fxyz3d {
         final String srtmFolder = GPXEditorPreferences.SRTM_DATA_PATH.getAsString();
         elevationService = srtmOnly(srtmFolder);
         final List<String> tiles = visitor.getRequiredSRTMDataFiles();
-        final List<String> missingTiles = AssignElevation.missingTiles(tiles, srtmFolder);
+        final List<String> missingTiles = SrtmFiles.missingTiles(tiles, srtmFolder);
 
         // calculate min / max lat & lon
         double latMin = Double.MAX_VALUE, latMax = -Double.MAX_VALUE;
