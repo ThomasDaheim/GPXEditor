@@ -467,7 +467,7 @@ public class GPXEditor implements Initializable {
                     borderPane.getScene().getWindow(), 
                     helpMenu, 
                     "GPXEditor", 
-                    "v5.11", 
+                    "v6.0", 
                     "https://github.com/ThomasDaheim/GPXEditor");
         });
         
