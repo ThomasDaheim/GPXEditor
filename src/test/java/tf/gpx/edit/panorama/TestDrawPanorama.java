@@ -33,6 +33,7 @@ import java.util.TreeMap;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
@@ -54,7 +55,7 @@ public class TestDrawPanorama {
     private final IElevationProvider defaultProvider = 
             new ElevationProviderBuilder(
                     new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_FIRST), 
-                    new SRTMDataOptions(SRTMDataOptions.SRTMDataAverage.AVERAGE_NEIGHBOURS)).build();
+                    new SRTMDataOptions(SrtmInterpolation.BILINEAR)).build();
 
     @Test
     public void testPodTriglavom() {

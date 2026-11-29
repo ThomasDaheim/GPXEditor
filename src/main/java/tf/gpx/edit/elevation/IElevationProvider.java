@@ -34,9 +34,7 @@ import tf.gpx.edit.leafletmap.IGeoCoordinate;
 /**
  * Interface for all services that provide elevations.
  * 
- * Implementations:
- * - SRTMDataStore
- * - OpenElevationService
+ * Implementation: ElevationProvider - since plan 2a on top of GeoHelper (SRTM tiles, openrouteservice)
  * @author thomas
  */
 public interface IElevationProvider {

@@ -4,8 +4,9 @@
 //
 // Requirements
 //   - JDK 25 (Gradle toolchain, e.g. Temurin 25) - Gradle 9 via gradlew
-//   - in the local maven repo (~/.m2): tf.JavaHelper:JavaHelper and the self-built me.himanshusoni.gpxparser:gpx-parser:1.14
-//     (both are NOT available in maven central - on a fresh machine they need to be built / installed first)
+//   - in the local maven repo (~/.m2): tf.JavaHelper:JavaHelper, tf.GeoHelper:GeoHelper (elevation, SRTM) and the
+//     self-built me.himanshusoni.gpxparser:gpx-parser:1.14 (NOT available in maven central - on a fresh machine they
+//     need to be built / installed first: "gradlew build" in JavaHelper and GeoHelper)
 //   - only for jpackageInstaller: WiX Toolset 3, found via the %WIX% environment variable set by the WiX installer
 //
 // Main tasks
@@ -92,10 +93,11 @@ repositories {
             mavenPom()
             artifact()
         }
-        // only our own helper library and the self-built gpx-parser 1.14 come from the local repo - everything else from remote repos
+        // only our own helper libraries and the self-built gpx-parser 1.14 come from the local repo - everything else from remote repos
         // (otherwise any outdated / self-built jar lying around in ~/.m2 could silently end up in the build)
         content {
             includeGroup 'tf.JavaHelper'
+            includeGroup 'tf.GeoHelper'
             includeGroup 'me.himanshusoni.gpxparser'
         }
     }
@@ -117,6 +119,8 @@ dependencies {
 
     // TFE, 20191209: our own helper library
     implementation 'tf.JavaHelper:JavaHelper:1.18'
+    // TFE, 20261129: elevation (SRTM, openrouteservice) shared with GeoTagger - plan 2a
+    implementation 'tf.GeoHelper:GeoHelper:1.1'
 
     implementation 'commons-cli:commons-cli:1.11.0'
     implementation 'commons-io:commons-io:2.21.0'
@@ -142,9 +146,6 @@ dependencies {
     // TFE, 20260109: this can work with a path that contains arrays...
     implementation 'com.jayway.jsonpath:json-path:3.0.0'
 
-    // TFE, 20261031: 3.0 is built for jackson 3 (tools.jackson) - with our jackson 2 ObjectMapper the coordinates
-    // can't be deserialized anymore (openrouteservice elevation lookup broken) - stay with 1.14 as long as we use jackson 2
-    implementation 'de.grundid.opendatalab:geojson-jackson:1.14'
     implementation 'org.jfxtras:jfxtras-controls:17-r1'
     implementation 'org.jfxtras:jfxtras-labs:9.0-r1'
     implementation 'org.jfxtras:jmetro:11.6.16'

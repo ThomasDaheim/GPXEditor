@@ -32,9 +32,9 @@ import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.WaypointMatching;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.algorithms.smoother.WaypointSmoothing;
+import tf.geo.service.SrtmFormat;
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
-import tf.gpx.edit.elevation.SRTMDataOptions;
-import tf.gpx.edit.elevation.SRTMDownloader;
 import tf.gpx.edit.main.GPXEditorManager;
 import tf.gpx.edit.values.StatisticsViewer;
 import tf.gpx.edit.viewer.GPXTrackviewer;
@@ -63,8 +63,12 @@ public enum GPXEditorPreferences implements ITypedPreference {
 
     // TFE, 20200508: empty string is not a good default...
     SRTM_DATA_PATH("SRTMDataPath", System.getProperty("user.home"), String.class),
-    SRTM_DATA_AVERAGE("SRTMDataAverage", SRTMDataOptions.SRTMDataAverage.NEAREST_ONLY.name(), SRTMDataOptions.SRTMDataAverage.class),
-    SRTM_DOWNLOAD_FORMAT("SRTMDownloadFormat", SRTMDownloader.SRTMDataFormat.SRTM3.name(), SRTMDownloader.SRTMDataFormat.class),
+    // TFE, 20261129: only read to take over the value of before plan 2a (NEAREST_ONLY / AVERAGE_NEIGHBOURS) - see srtmInterpolation()
+    SRTM_DATA_AVERAGE("SRTMDataAverage", "", String.class),
+    // TFE, 20261129: GeoHelper's interpolation replaces "SRTM data average" (plan 2a) - read it via srtmInterpolation()
+    SRTM_INTERPOLATION("srtmInterpolation", SrtmInterpolation.BILINEAR.name(), SrtmInterpolation.class),
+    // the stored values SRTM1 / SRTM3 are the names of GeoHelper's SrtmFormat as well
+    SRTM_DOWNLOAD_FORMAT("SRTMDownloadFormat", SrtmFormat.SRTM3.name(), SrtmFormat.class),
     HEIGHT_ASSIGN_MODE("heightAssignMode", ElevationProviderOptions.AssignMode.ALWAYS.name(), ElevationProviderOptions.AssignMode.class),
     // TFE, 20210107: we now can also use OpenElevationService :-)
     HEIGHT_LOOKUP_MODE("heightLookUpMode", ElevationProviderOptions.LookUpMode.SRTM_FIRST.name(), ElevationProviderOptions.LookUpMode.class),
@@ -179,6 +183,23 @@ public enum GPXEditorPreferences implements ITypedPreference {
      */
     public static NodePreferencesStore store() {
         return STORE;
+    }
+
+    /**
+     * TFE, 20261129: the SRTM interpolation - the stored one, otherwise taken over from the former "SRTM data average"
+     * (NEAREST_ONLY = nearest, AVERAGE_NEIGHBOURS = bilinear), otherwise bilinear like GeoTagger (plan 2a).
+     *
+     * @return how to read between the grid points of the SRTM files
+     */
+    public static SrtmInterpolation srtmInterpolation() {
+        // not getAsString(): that gives the default if nothing is stored - and then the old value has to be taken over
+        final String stored = STORE.get(SRTM_INTERPOLATION.getKey(), "");
+        for (SrtmInterpolation value : SrtmInterpolation.values()) {
+            if (value.name().equals(stored)) {
+                return value;
+            }
+        }
+        return "NEAREST_ONLY".equals(SRTM_DATA_AVERAGE.getAsString()) ? SrtmInterpolation.NEAREST : SrtmInterpolation.BILINEAR;
     }
 
     /**

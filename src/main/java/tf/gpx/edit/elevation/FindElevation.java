@@ -25,6 +25,8 @@
  */
 package tf.gpx.edit.elevation;
 
+import tf.geo.service.SrtmInterpolation;
+
 import java.io.File;
 import javafx.application.HostServices;
 import javafx.event.ActionEvent;
@@ -61,7 +63,7 @@ public class FindElevation extends AbstractStage {
     private final static FindElevation INSTANCE = new FindElevation();
     
     private String mySRTMDataPath;
-    private SRTMDataOptions.SRTMDataAverage myAverageMode;
+    private SrtmInterpolation myAverageMode;
 
     private final RestrictiveTextField waypointLatitudeTxt = new RestrictiveTextField();
     private final RestrictiveTextField waypointLongitudeTxt = new RestrictiveTextField();
@@ -89,8 +91,7 @@ public class FindElevation extends AbstractStage {
 
         mySRTMDataPath = 
                 GPXEditorPreferences.SRTM_DATA_PATH.getAsString();
-        myAverageMode = 
-                GPXEditorPreferences.SRTM_DATA_AVERAGE.getAsType();
+        myAverageMode = GPXEditorPreferences.srtmInterpolation();
         
         // create new scene
         setTitle("Assign SRTM height values");
@@ -187,12 +188,12 @@ public class FindElevation extends AbstractStage {
 
         rowNum++;
         // 5th row: srtm averging mode
-        final Label srtmAvgLbl = new Label("SRTM averaging mode:");
+        final Label srtmAvgLbl = new Label("SRTM interpolation:");
         getGridPane().add(srtmAvgLbl, 0, rowNum, 1, 1);
         GridPane.setMargin(srtmAvgLbl, INSET_TOP);
         GridPane.setValignment(srtmAvgLbl, VPos.TOP);
 
-        avgModeChoiceBox = EnumHelper.getInstance().createToggleGroup(SRTMDataOptions.SRTMDataAverage.class, myAverageMode);
+        avgModeChoiceBox = EnumHelper.getInstance().createToggleGroup(SrtmInterpolation.class, myAverageMode);
         getGridPane().add(avgModeChoiceBox, 1, rowNum, 1, 1);
         GridPane.setMargin(avgModeChoiceBox, INSET_TOP);
 
@@ -206,7 +207,7 @@ public class FindElevation extends AbstractStage {
             } else {
                 final LatLonElev latLong = new LatLonElev(LatLonHelper.latFromString(waypointLatitudeTxt.getText()), LatLonHelper.lonFromString(waypointLongitudeTxt.getText()));
                 mySRTMDataPath = srtmPathLbl.getText();
-                myAverageMode = EnumHelper.getInstance().selectedEnumToggleGroup(SRTMDataOptions.SRTMDataAverage.class, avgModeChoiceBox);
+                myAverageMode = EnumHelper.getInstance().selectedEnumToggleGroup(SrtmInterpolation.class, avgModeChoiceBox);
 
                 final IElevationProvider worker = 
                         new ElevationProviderBuilder(

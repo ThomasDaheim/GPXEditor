@@ -26,8 +26,14 @@
 package tf.gpx.edit.elevation;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import javafx.application.HostServices;
 import javafx.event.ActionEvent;
@@ -46,6 +52,14 @@ import jfxtras.styles.jmetro.JMetro;
 import jfxtras.styles.jmetro.Style;
 import org.apache.commons.collections4.CollectionUtils;
 import org.controlsfx.control.CheckListView;
+import tf.geo.LatLon;
+import tf.geo.service.FileDownload;
+import tf.geo.service.JdkFileDownload;
+import tf.geo.service.SrtmDownloader;
+import tf.geo.service.SrtmElevationProvider;
+import tf.geo.service.SrtmFormat;
+import tf.geo.service.SrtmInterpolation;
+import tf.geo.service.SrtmTile;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXLineItem;
@@ -62,14 +76,20 @@ public class AssignElevation extends AbstractStage  {
     // http://www.javaworld.com/article/2073352/core-java/simply-singleton.html
     private final static AssignElevation INSTANCE = new AssignElevation();
     
+    private static final String HGT_EXT = ".hgt";
+
     private String mySRTMDataPath;
-    private SRTMDataOptions.SRTMDataAverage myAverageMode;
+    private SrtmInterpolation myInterpolation;
     private ElevationProviderOptions.AssignMode myAssignMode;
+    // TFE, 20261129: GeoHelper's downloader (plan 2a) - replaced in the tests
+    private FileDownload fileDownload = new JdkFileDownload();
 
     // UI elements used in various methods need to be class-wide
     private final Button downloadBtn = new Button("Download Missing");
     private final Button rescanBtn = new Button("Rescan");
     private final CheckListView<String> fileList = new CheckListView<>();
+    // TFE, 20261129: what the last download brought - shown in the dialog
+    private final Label downloadResult = new Label();
     private TextField srtmPathLbl;
     private VBox avgModeChoiceBox;
     private VBox asgnModeChoiceBox;
@@ -100,8 +120,7 @@ public class AssignElevation extends AbstractStage  {
 
         mySRTMDataPath = 
                 GPXEditorPreferences.SRTM_DATA_PATH.getAsString();
-        myAverageMode = 
-                GPXEditorPreferences.SRTM_DATA_AVERAGE.getAsType();
+        myInterpolation = GPXEditorPreferences.srtmInterpolation();
         myAssignMode = 
                 GPXEditorPreferences.HEIGHT_ASSIGN_MODE.getAsType();
         
@@ -116,6 +135,7 @@ public class AssignElevation extends AbstractStage  {
         GridPane.setMargin(srtmLbl, INSET_TOP);
 
         srtmPathLbl = new TextField(mySRTMDataPath);
+        srtmPathLbl.setId("srtmPath");
         srtmPathLbl.setEditable(false);
         srtmPathLbl.setMinWidth(400);
         
@@ -163,18 +183,17 @@ public class AssignElevation extends AbstractStage  {
         rowNum++;
         // 3rd row: rescanBtn button
         downloadBtn.setTooltip(new Tooltip("Download from provider"));
+        downloadBtn.setId("downloadMissing");
         downloadBtn.setOnAction((ActionEvent event) -> {
-//            // open links in the default browser
-//            // https://stackoverflow.com/questions/36842025/javafx-htmleditor-hyperlinks/36844879#36844879
-//            if (myHostServices != null) {
-//                myHostServices.showDocument(SRTMDataStore.DOWNLOAD_LOCATION_SRTM3);
-//            }
             // TFE, 20210214: lets actually download the file!
-            final List<String> missingFiles = fileList.getItems().stream().filter((t) -> {
+            // TFE, 20261129: with GeoHelper's downloader into the folder shown in the dialog - all missing tiles, the
+            // result in the dialog (plan 2a)
+            final List<String> missingTiles = fileList.getItems().stream().filter((t) -> {
                 return !fileList.getCheckModel().isChecked(t);
-            }).collect(Collectors.toList());
-            
-            SRTMDownloader.downloadSRTMFiles(missingFiles, mySRTMDataPath, false);
+            }).map(t -> t.substring(0, t.length() - HGT_EXT.length())).collect(Collectors.toList());
+
+            mySRTMDataPath = srtmPathLbl.getText();
+            downloadResult.setText(download(missingTiles, mySRTMDataPath));
 
             downloadBtn.setDisable(checkSRTMFiles());
         });
@@ -186,7 +205,7 @@ public class AssignElevation extends AbstractStage  {
         // 4th row: rescanBtn button
         rescanBtn.setOnAction((ActionEvent event) -> {
             mySRTMDataPath = srtmPathLbl.getText();
-            myAverageMode = EnumHelper.getInstance().selectedEnumToggleGroup(SRTMDataOptions.SRTMDataAverage.class, avgModeChoiceBox);
+            myInterpolation = EnumHelper.getInstance().selectedEnumToggleGroup(SrtmInterpolation.class, avgModeChoiceBox);
             myAssignMode = EnumHelper.getInstance().selectedEnumToggleGroup(ElevationProviderOptions.AssignMode.class, asgnModeChoiceBox);
 
             downloadBtn.setDisable(checkSRTMFiles());
@@ -196,13 +215,20 @@ public class AssignElevation extends AbstractStage  {
         GridPane.setValignment(rescanBtn, VPos.TOP);
 
         rowNum++;
-        // 5th row: srtm averging mode
-        final Label srtmAvgLbl = new Label("SRTM averaging mode:");
+        // TFE, 20261129: result of the last download
+        downloadResult.setId("downloadResult");
+        downloadResult.setWrapText(true);
+        getGridPane().add(downloadResult, 0, rowNum, 2, 1);
+        GridPane.setMargin(downloadResult, INSET_TOP);
+
+        rowNum++;
+        // 5th row: srtm interpolation (TFE, 20261129: GeoHelper's interpolation instead of the former averaging mode)
+        final Label srtmAvgLbl = new Label("SRTM interpolation:");
         getGridPane().add(srtmAvgLbl, 0, rowNum, 1, 1);
         GridPane.setMargin(srtmAvgLbl, INSET_TOP);
         GridPane.setValignment(srtmAvgLbl, VPos.TOP);
 
-        avgModeChoiceBox = EnumHelper.getInstance().createToggleGroup(SRTMDataOptions.SRTMDataAverage.class, myAverageMode);
+        avgModeChoiceBox = EnumHelper.getInstance().createToggleGroup(SrtmInterpolation.class, myInterpolation);
         getGridPane().add(avgModeChoiceBox, 1, rowNum, 1, 1);
         GridPane.setMargin(avgModeChoiceBox, INSET_TOP);
         
@@ -226,20 +252,20 @@ public class AssignElevation extends AbstractStage  {
             if (fileList.getItems().size() == 
                     fileList.getCheckModel().getCheckedItems().stream().filter(e -> e != null).count()) {
                 mySRTMDataPath = srtmPathLbl.getText();
-                myAverageMode = EnumHelper.getInstance().selectedEnumToggleGroup(SRTMDataOptions.SRTMDataAverage.class, avgModeChoiceBox);
+                myInterpolation = EnumHelper.getInstance().selectedEnumToggleGroup(SrtmInterpolation.class, avgModeChoiceBox);
                 myAssignMode = EnumHelper.getInstance().selectedEnumToggleGroup(ElevationProviderOptions.AssignMode.class, asgnModeChoiceBox);
 
-                final GPXAssignElevationWorker visitor = 
+                final GPXAssignElevationWorker visitor =
                         new GPXAssignElevationWorker(
                                 new ElevationProviderOptions(myAssignMode),
-                                new SRTMDataOptions(myAverageMode, mySRTMDataPath),
+                                new SRTMDataOptions(myInterpolation, mySRTMDataPath),
                                 true,
                                 GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
                 GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
-                
+
                 // save preferences
                 GPXEditorPreferences.SRTM_DATA_PATH.put(mySRTMDataPath);
-                GPXEditorPreferences.SRTM_DATA_AVERAGE.put(myAverageMode.name());
+                GPXEditorPreferences.SRTM_INTERPOLATION.put(myInterpolation);
                 GPXEditorPreferences.HEIGHT_ASSIGN_MODE.put(myAssignMode.name());
 
                 hasUpdated = true;
@@ -269,12 +295,26 @@ public class AssignElevation extends AbstractStage  {
         }
         
         myHostServices = hostServices;
+        prepare(gpxLineItems);
+
+        showAndWait();
+
+        return hasUpdated;
+    }
+
+    /**
+     * TFE, 20261129: everything assignElevation() does before showing the dialog - separate for the UI tests (plan 2a).
+     *
+     * @param gpxLineItems items to assign elevations to
+     */
+    void prepare(final List<? extends GPXLineItem> gpxLineItems) {
         myGPXLineItems = gpxLineItems;
-        
+
         hasUpdated = false;
-        
+
         noUI = false;
-        
+        downloadResult.setText("");
+
         // in case SRTM_NONE is set, disable srtm related fields
         final boolean disableSRTM = ElevationProviderOptions.LookUpMode.SRTM_NONE.equals(GPXEditorPreferences.HEIGHT_LOOKUP_MODE.getAsType());
         downloadBtn.setDisable(disableSRTM);
@@ -287,10 +327,53 @@ public class AssignElevation extends AbstractStage  {
         if (!disableSRTM) {
             downloadBtn.setDisable(checkSRTMFiles());
         }
-        
-        showAndWait();
-        
-        return hasUpdated;
+    }
+
+    /**
+     * TFE, 20261129: for the UI tests - downloads without the internet (plan 2a).
+     *
+     * @param download downloads the SRTM files
+     */
+    void setFileDownload(final FileDownload download) {
+        fileDownload = download;
+    }
+
+    // downloads the tiles into the folder in the format of the preferences - returns what to tell the user
+    private String download(final List<String> tiles, final String folder) {
+        if (tiles.isEmpty()) {
+            return "";
+        }
+        final Path target;
+        try {
+            target = Path.of(folder);
+        } catch (InvalidPathException ex) {
+            return "Not a folder: " + folder;
+        }
+        final SrtmFormat format = GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.getAsType();
+        try {
+            final SrtmDownloader.Result result = new SrtmDownloader(fileDownload).download(tiles, format, target, (done, total) -> { });
+            final List<String> lines = new ArrayList<>();
+            final List<String> downloaded = new ArrayList<>(tiles);
+            downloaded.retainAll(result.present());
+            if (!downloaded.isEmpty()) {
+                lines.add("Downloaded: " + String.join(", ", downloaded));
+            }
+            if (!result.notOnServer().isEmpty()) {
+                lines.add("Not on the server: " + String.join(", ", result.notOnServer()));
+            }
+            final List<String> missing = new ArrayList<>(result.missing());
+            missing.removeAll(result.notOnServer());
+            if (!missing.isEmpty()) {
+                lines.add("Still missing: " + String.join(", ", missing));
+            }
+            if (!result.problems().isEmpty()) {
+                lines.add("Problems: " + String.join("; ", result.problems()));
+            }
+            return String.join("\n", lines);
+        } catch (IOException ex) {
+            Logger.getLogger(AssignElevation.class.getName()).log(Level.SEVERE, null, ex);
+            return "Download failed: " + ex.getMessage();
+        }
     }
     
     public boolean assignElevationNoUI(final List<? extends GPXLineItem> gpxLineItems) {
@@ -311,20 +394,20 @@ public class AssignElevation extends AbstractStage  {
             final GPXAssignElevationWorker visitor = 
                     new GPXAssignElevationWorker(
                             new ElevationProviderOptions(myAssignMode),
-                            new SRTMDataOptions(myAverageMode, mySRTMDataPath),
+                            new SRTMDataOptions(myInterpolation, mySRTMDataPath),
                             true,
                             GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
             GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
 
             hasUpdated = true;
         }
-        
+
         return hasUpdated;
     }
 
     private boolean checkSRTMFiles() {
-        final SRTMDataOptions srtmOptions = new SRTMDataOptions(myAverageMode, mySRTMDataPath);
-        
+        final SRTMDataOptions srtmOptions = new SRTMDataOptions(myInterpolation, mySRTMDataPath);
+
         final GPXAssignElevationWorker visitor = 
                 new GPXAssignElevationWorker(
                         new ElevationProviderOptions(myAssignMode),
@@ -333,8 +416,11 @@ public class AssignElevation extends AbstractStage  {
                         GPXAssignElevationWorker.WorkMode.CHECK_DATA_FILES);
         GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
         
-        final List<String> missingDataFiles = SRTMDataStore.getInstance().findMissingDataFiles(visitor.getRequiredSRTMDataFiles(), srtmOptions);
-        
+        // TFE, 20261129: GeoHelper checks the files (exist with the size of a tile) - nothing is remembered, so a
+        // downloaded tile is found right away (plan 2a: the "openelevation after download & rescan" bug)
+        final List<String> missingDataFiles = missingTiles(visitor.getRequiredSRTMDataFiles(), srtmOptions.getSRTMDataPath()).stream()
+                .map(tile -> tile + HGT_EXT).collect(Collectors.toList());
+
         // TFE, 20250103: we have the option of being called without UI - batter don't do anything stupid with the controls in that case...
         // TODO: move the logic of checking into separat method / class
         if (!noUI) {
@@ -342,7 +428,7 @@ public class AssignElevation extends AbstractStage  {
             fileList.getCheckModel().clearChecks();
             fileList.getItems().clear();
 
-            final List<String> dataFiles = visitor.getRequiredSRTMDataFiles().stream().map(x -> x + "." + SRTMDataStore.HGT_EXT).collect(Collectors.toList());
+            final List<String> dataFiles = visitor.getRequiredSRTMDataFiles().stream().map(x -> x + HGT_EXT).collect(Collectors.toList());
 
             fileList.getItems().addAll(dataFiles.stream().sorted(Comparator.naturalOrder()).collect(Collectors.toList()));
             fileList.getCheckModel().checkAll();
@@ -355,5 +441,23 @@ public class AssignElevation extends AbstractStage  {
 //        System.setErr(err);
 
         return missingDataFiles.isEmpty();
+    }
+
+    /**
+     * @param tiles names of the required tiles, e.g. N46E011
+     * @param folder folder of the SRTM files
+     * @return the tiles without a file in the folder - all of them if the folder doesn't exist
+     */
+    static List<String> missingTiles(final List<String> tiles, final String folder) {
+        final List<LatLon> corners = tiles.stream()
+                // a point inside the tile - GeoHelper names the tiles by the point
+                .map(tile -> new LatLon(SrtmTile.latitude(tile) + 0.5, SrtmTile.longitude(tile) + 0.5))
+                .toList();
+        try {
+            // the interpolation doesn't matter here - the files aren't read
+            return new SrtmElevationProvider(Path.of(folder == null ? "" : folder), SrtmInterpolation.NEAREST).missingTiles(corners);
+        } catch (InvalidPathException ex) {
+            return tiles.stream().sorted().toList();
+        }
     }
 }

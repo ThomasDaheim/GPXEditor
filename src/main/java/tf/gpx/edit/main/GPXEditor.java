@@ -126,7 +126,6 @@ import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.elevation.AssignElevation;
 import tf.gpx.edit.elevation.FindElevation;
 import tf.gpx.edit.elevation.SRTMDataViewer;
-import tf.gpx.edit.elevation.SRTMDownloader;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.helper.GPXEditorParameters;
 import tf.gpx.edit.helper.GPXEditorPreferences;
@@ -709,8 +708,9 @@ public class GPXEditor implements Initializable {
             final HostServices myHostServices = getHostServices();
             if (myHostServices != null) {
                 // TFE, 20201020: show download link for SRTM1 as well
-                myHostServices.showDocument(SRTMDownloader.DOWNLOAD_LOCATION_SRTM1);
-                myHostServices.showDocument(SRTMDownloader.DOWNLOAD_LOCATION_SRTM3);
+                // TFE, 20261129: the download itself is GeoHelper's now - here only the web pages (plan 2a)
+                myHostServices.showDocument("https://step.esa.int/auxdata/dem/SRTMGL1");
+                myHostServices.showDocument("https://viewfinderpanoramas.org/dem3.html");
             }
         });
         showHorizonMenu.setOnAction((ActionEvent event) -> {

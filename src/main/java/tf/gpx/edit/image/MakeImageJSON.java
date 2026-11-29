@@ -46,7 +46,8 @@ import org.im4java.core.ETOperation;
 import org.im4java.core.ExiftoolCmd;
 import org.im4java.core.IM4JavaException;
 import org.im4java.process.ArrayListOutputConsumer;
-import tf.gpx.edit.elevation.SRTMDataHelper;
+import tf.geo.LatLon;
+import tf.geo.service.SrtmTile;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 
 /**
@@ -199,7 +200,14 @@ public class MakeImageJSON {
                 }
                 
                 // 3) get JSON file name for image
-                final String dataName = SRTMDataHelper.getNameForCoordinate(Double.valueOf(latitude), Double.valueOf(longitude));
+                // TFE, 20261129: tile names from GeoHelper, like ImageStore (plan 2a)
+                final String dataName;
+                try {
+                    dataName = SrtmTile.name(new LatLon(Double.parseDouble(latitude), Double.parseDouble(longitude)));
+                } catch (IllegalArgumentException ex) {
+                    // not a coordinate
+                    continue;
+                }
                 
                 // TFE, 20240107: N01E001 are the ones with empty coordinates... lets skip them
                 if (!NO_COORDS_FILENAME.equals(dataName)) {

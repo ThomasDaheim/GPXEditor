@@ -73,6 +73,8 @@ import org.fxyz3d.geometry.Point3D;
 import org.fxyz3d.scene.paint.Palette;
 import org.fxyz3d.shapes.composites.PolyLine3D;
 import org.fxyz3d.utils.CameraTransformer;
+import tf.geo.service.SrtmInterpolation;
+import tf.geo.service.SrtmTile;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.elevation.charts.Axis;
 import tf.gpx.edit.elevation.charts.Fxyz3dHelper;
@@ -172,10 +174,8 @@ public class SRTMDataViewer_fxyz3d {
     private double mouseOldX;
     private double mouseOldY;
     
-    private final SRTMElevationService elevationService = 
-            new SRTMElevationService(
-                    new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_ONLY), 
-                    new SRTMDataOptions(SRTMDataOptions.SRTMDataAverage.NEAREST_ONLY));
+    // TFE, 20261129: GeoHelper's SRTM tiles via the elevation provider (plan 2a) - the folder of the shown tiles
+    private IElevationProvider elevationService = srtmOnly(GPXEditorPreferences.SRTM_DATA_PATH.getAsString());
 
     // keep track of bounds in y-direction (= height)
     private double latDist;
@@ -264,6 +264,22 @@ public class SRTMDataViewer_fxyz3d {
         return result;
     }
     
+    // SRTM tiles of a folder, nearest grid point
+    private static IElevationProvider srtmOnly(final String folder) {
+        return new ElevationProviderBuilder(
+                new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_ONLY),
+                new SRTMDataOptions(SrtmInterpolation.NEAREST, folder)).build();
+    }
+
+    private static boolean isTileName(final String name) {
+        try {
+            SrtmTile.latitude(name);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
     public void showGPXLineItemWithSRTMData(final GPXLineItem gpxLineItem) {
         if (gpxLineItem.isGPXMetadata()) {
             // nothing here for you...
@@ -273,22 +289,22 @@ public class SRTMDataViewer_fxyz3d {
         final GPXAssignElevationWorker visitor = new GPXAssignElevationWorker(GPXAssignElevationWorker.WorkMode.CHECK_DATA_FILES);
         gpxLineItem.acceptVisitor(visitor);
 
-        final List<String> dataFiles = visitor.getRequiredSRTMDataFiles().stream().map(x -> x + "." + SRTMDataStore.HGT_EXT).collect(Collectors.toList());
-        
+        final String srtmFolder = GPXEditorPreferences.SRTM_DATA_PATH.getAsString();
+        elevationService = srtmOnly(srtmFolder);
+        final List<String> tiles = visitor.getRequiredSRTMDataFiles();
+        final List<String> missingTiles = AssignElevation.missingTiles(tiles, srtmFolder);
+
         // calculate min / max lat & lon
         double latMin = Double.MAX_VALUE, latMax = -Double.MAX_VALUE;
         double lonMin = Double.MAX_VALUE, lonMax = -Double.MAX_VALUE;
         boolean dataFound = false;
-        for (String dataFile : dataFiles) {
-            // read that data into store
-            SRTMData srtmData = SRTMDataStore.getInstance().getDataForName(dataFile, new SRTMDataOptions());
-            if (srtmData != null && !srtmData.isEmpty()) {
+        for (String tile : tiles) {
+            if (!missingTiles.contains(tile)) {
                 dataFound = true;
-                
-                // expand outer bounds of lat & lon
-                // TODO: not working on west & southern hemisphere?
-                final int latitude = SRTMDataHelper.getLatitudeForName(dataFile);
-                final int longitude = SRTMDataHelper.getLongitudeForName(dataFile);
+
+                // expand outer bounds of lat & lon - south-west corner of the tile
+                final int latitude = SrtmTile.latitude(tile);
+                final int longitude = SrtmTile.longitude(tile);
                 latMax = Math.max(latMax, latitude);
                 lonMax = Math.max(lonMax, longitude);
                 latMin = Math.min(latMin, latitude);
@@ -320,36 +336,28 @@ public class SRTMDataViewer_fxyz3d {
         // check if really hgt content
         for (File hgtFile : hgtFiles) {
             hgtFileName = hgtFile.getAbsolutePath();
-            if (!SRTMDataReader.getInstance().checkSRTMDataFile(FilenameUtils.getBaseName(hgtFileName), FilenameUtils.getFullPath(hgtFileName))) {
+            if (!SrtmTile.isTile(hgtFile.toPath()) || !isTileName(FilenameUtils.getBaseName(hgtFileName))) {
                 showAlert(FilenameUtils.getName(hgtFileName));
                 return;
             }
         }
         
-        final SRTMDataOptions srtmOptions = new SRTMDataOptions();
-        
+        // the tiles are read from the folder of the chosen files
+        elevationService = srtmOnly(hgtFiles.get(0).getParent());
+
         // support multiple data files, not only first one
         double latMin = Float.MAX_VALUE, latMax = -Float.MAX_VALUE;
         double lonMin = Float.MAX_VALUE, lonMax = -Float.MAX_VALUE;
         boolean dataFound = false;
         for (File hgtFile : hgtFiles) {
             hgtFileName = hgtFile.getAbsolutePath();
-            // read that data into store
-            SRTMData srtmData = SRTMDataStore.getInstance().getDataForName(FilenameUtils.getBaseName(hgtFileName), srtmOptions);
-            // if not working, try to read data locally
-            if (srtmData == null) {
-                srtmData = SRTMDataReader.getInstance().readSRTMData(FilenameUtils.getBaseName(hgtFileName), FilenameUtils.getFullPath(hgtFileName));
-                if (srtmData != null && !srtmData.isEmpty()) {
-                    // add new data to data store
-                    SRTMDataStore.getInstance().addMissingDataToStore(srtmData);
-                }
-            }
-            if (srtmData != null && !srtmData.isEmpty()) {
+            // checked above: a tile with a tile name
+            {
                 dataFound = true;
-                
-                // expand outer bounds of lat & lon
-                final int latitude = SRTMDataHelper.getLatitudeForName(FilenameUtils.getBaseName(hgtFileName));
-                final int longitude = SRTMDataHelper.getLongitudeForName(FilenameUtils.getBaseName(hgtFileName));
+
+                // expand outer bounds of lat & lon - south-west corner of the tile
+                final int latitude = SrtmTile.latitude(FilenameUtils.getBaseName(hgtFileName));
+                final int longitude = SrtmTile.longitude(FilenameUtils.getBaseName(hgtFileName));
                 latMax = Math.max(latMax, latitude);
                 lonMax = Math.max(lonMax, longitude);
                 latMin = Math.min(latMin, latitude);
@@ -377,8 +385,8 @@ public class SRTMDataViewer_fxyz3d {
     private List<File> getFiles() {
         final List<File> result = new ArrayList<>();
 
-        final List<String> extFilter = Arrays.asList("*." + SRTMDataStore.HGT_EXT);
-        final List<String> extValues = Arrays.asList(SRTMDataStore.HGT_EXT);
+        final List<String> extFilter = Arrays.asList("*.hgt");
+        final List<String> extValues = Arrays.asList("hgt");
 
         final File curPath = new File(GPXEditorPreferences.SRTM_DATA_PATH.getAsString());
         final String curPathValue = FilenameUtils.normalize(curPath.getAbsolutePath());
@@ -998,7 +1006,8 @@ public class SRTMDataViewer_fxyz3d {
 
     private int getSurfaceSteps() {
         // we don't want to plot the full set, only 1/4 of it
-        return SRTMDataHelper.SRTMDataType.SRTM3.getDataCount() / DATA_FRACTION;
+        // 1201 = points per row of an SRTM3 tile
+        return 1201 / DATA_FRACTION;
     }
 
     private PolyLine3D getPolyLine3D(final Bounds3D dataBounds, final List<GPXWaypoint> gpxWaypoints) {

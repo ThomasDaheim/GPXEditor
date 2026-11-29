@@ -26,24 +26,23 @@
 package tf.gpx.edit.image;
 
 import java.util.ArrayList;
-import tf.gpx.edit.elevation.SRTMDataHelper;
-import tf.gpx.edit.elevation.SRTMDataKey;
 
 /**
- * List of map images that can be cached by ImageStore.
+ * List of map images that can be cached by ImageStore - one per 1 x 1 degree tile, named like the SRTM tiles.
  * 
  * @author thomas
  */
 public class ImageData extends ArrayList<MapImage> {
     private final String myDataFile;
-    private final SRTMDataKey myDataKey;
+    // TFE, 20261129: the tile name, e.g. N46E011 - was an SRTMDataKey before plan 2a
+    private final String myDataKey;
 
     public ImageData(final String dataFile, final String name) {
         myDataFile = dataFile;
-        myDataKey = new SRTMDataKey(name, SRTMDataHelper.SRTMDataType.SRTM3);
+        myDataKey = name;
     }
    
-    public SRTMDataKey getKey() {
+    public String getKey() {
         return myDataKey;
     }
 }

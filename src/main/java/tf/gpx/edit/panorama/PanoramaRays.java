@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.tuple.Pair;
 import tf.gpx.edit.algorithms.EarthGeometry;
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
 import tf.gpx.edit.elevation.IElevationProvider;
@@ -79,7 +80,7 @@ public class PanoramaRays {
     private final IElevationProvider elevationService =
             new ElevationProviderBuilder(
                     new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_ONLY),
-                    new SRTMDataOptions(SRTMDataOptions.SRTMDataAverage.AVERAGE_NEIGHBOURS)).build();
+                    new SRTMDataOptions(SrtmInterpolation.BILINEAR)).build();
 
     private final IGeoCoordinate location;
     private final double viewerElevation;

@@ -72,9 +72,9 @@ import jfxtras.styles.jmetro.Style;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.algorithms.smoother.WaypointSmoothing;
+import tf.geo.service.SrtmFormat;
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
-import tf.gpx.edit.elevation.SRTMDataOptions;
-import tf.gpx.edit.elevation.SRTMDownloader;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.GPXFileHelper;
 import tf.gpx.edit.image.ImageProvider;
@@ -125,11 +125,12 @@ public class PreferenceEditor extends AbstractStage {
             EnumHelper.getInstance().createChoiceBox(ElevationProviderOptions.AssignMode.class, GPXEditorPreferences.HEIGHT_ASSIGN_MODE.getAsType());
     private final ChoiceBox<ElevationProviderOptions.LookUpMode> lookupModeChoiceBox = 
             EnumHelper.getInstance().createChoiceBox(ElevationProviderOptions.LookUpMode.class, GPXEditorPreferences.HEIGHT_LOOKUP_MODE.getAsType());
-    private final ChoiceBox<SRTMDataOptions.SRTMDataAverage> srtmAvrgChoiceBox = 
-            EnumHelper.getInstance().createChoiceBox(SRTMDataOptions.SRTMDataAverage.class, GPXEditorPreferences.SRTM_DATA_AVERAGE.getAsType());
+    // TFE, 20261129: GeoHelper's interpolation and download formats (plan 2a)
+    private final ChoiceBox<SrtmInterpolation> srtmAvrgChoiceBox =
+            EnumHelper.getInstance().createChoiceBox(SrtmInterpolation.class, GPXEditorPreferences.srtmInterpolation());
     private final TextField srtmPathText = initWideTextField(new TextField(), 400);
-    private final ChoiceBox<SRTMDownloader.SRTMDataFormat> srtmDownChoiceBox = 
-            EnumHelper.getInstance().createChoiceBox(SRTMDownloader.SRTMDataFormat.class, GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.getAsType());
+    private final ChoiceBox<SrtmFormat> srtmDownChoiceBox =
+            EnumHelper.getInstance().createChoiceBox(SrtmFormat.class, GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.getAsType());
 
     private final TextField breakText = initNumberField(new TextField(), false);
     private final TextField radiusText = initNumberField(new TextField(), false);
@@ -307,10 +308,10 @@ public class PreferenceEditor extends AbstractStage {
                 0, rowNum);
 
         rowNum++;
-        // srtm average mode
+        // srtm interpolation (TFE, 20261129: instead of the former averaging mode - plan 2a)
         addPrefInput(
-                "SRTM data average:", srtmAvrgChoiceBox, 
-                "SRTM averaging mode", 
+                "SRTM interpolation:", srtmAvrgChoiceBox,
+                "SRTM interpolation between the grid points",
                 0, rowNum);
 
         // TFE, 20220102: save some rows...
@@ -885,7 +886,7 @@ public class PreferenceEditor extends AbstractStage {
 
         EnumHelper.getInstance().selectEnum(distAlgoChoiceBox, GPXEditorPreferences.DISTANCE_ALGORITHM.getAsType());
         EnumHelper.getInstance().selectEnum(reduceAlgoChoiceBox, GPXEditorPreferences.REDUCTION_ALGORITHM.getAsType());
-        EnumHelper.getInstance().selectEnum(srtmAvrgChoiceBox, GPXEditorPreferences.SRTM_DATA_AVERAGE.getAsType());
+        EnumHelper.getInstance().selectEnum(srtmAvrgChoiceBox, GPXEditorPreferences.srtmInterpolation());
         EnumHelper.getInstance().selectEnum(srtmDownChoiceBox, GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.getAsType());
         EnumHelper.getInstance().selectEnum(profileChoiceBox, GPXEditorPreferences.ROUTING_PROFILE.getAsType());
         EnumHelper.getInstance().selectEnum(heatColorChoiceBox, GPXEditorPreferences.HEATMAP_COLORMAPPING.getAsType());
@@ -937,9 +938,9 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.FIX_DISTANCE.put(Math.max(stringToDouble(fixDistanceText.getText()), 0));
         GPXEditorPreferences.HEIGHT_ASSIGN_MODE.put(EnumHelper.getInstance().selectedEnumChoiceBox(ElevationProviderOptions.AssignMode.class, assignModeChoiceBox).name());
         GPXEditorPreferences.HEIGHT_LOOKUP_MODE.put(EnumHelper.getInstance().selectedEnumChoiceBox(ElevationProviderOptions.LookUpMode.class, lookupModeChoiceBox).name());
-        GPXEditorPreferences.SRTM_DATA_AVERAGE.put(EnumHelper.getInstance().selectedEnumChoiceBox(SRTMDataOptions.SRTMDataAverage.class, srtmAvrgChoiceBox).name());
+        GPXEditorPreferences.SRTM_INTERPOLATION.put(EnumHelper.getInstance().selectedEnumChoiceBox(SrtmInterpolation.class, srtmAvrgChoiceBox));
         GPXEditorPreferences.SRTM_DATA_PATH.put(srtmPathText.getText().trim());
-        GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.put(EnumHelper.getInstance().selectedEnumChoiceBox(SRTMDownloader.SRTMDataFormat.class, srtmDownChoiceBox).name());
+        GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.put(EnumHelper.getInstance().selectedEnumChoiceBox(SrtmFormat.class, srtmDownChoiceBox));
         GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.put(assignHeightChkBox.isSelected());
         GPXEditorPreferences.ALWAYS_SHOW_FILE_WAYPOINTS.put(waypointChkBox.isSelected());
         GPXEditorPreferences.SHOW_WAYPOINT_NAMES.put(waypointNameChkBox.isSelected());

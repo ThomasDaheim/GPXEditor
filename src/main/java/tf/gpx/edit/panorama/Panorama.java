@@ -35,6 +35,7 @@ import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.elevation.ElevationProvider;
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
 import tf.gpx.edit.elevation.SRTMDataOptions;
@@ -83,7 +84,7 @@ public class Panorama {
     private final ElevationProvider elevationService = 
             new ElevationProviderBuilder(
                     new ElevationProviderOptions(ElevationProviderOptions.LookUpMode.SRTM_ONLY), 
-                    new SRTMDataOptions(SRTMDataOptions.SRTMDataAverage.NEAREST_ONLY)).build();
+                    new SRTMDataOptions(SrtmInterpolation.NEAREST)).build();
 
     private SortedMap<Double, List<Pair<Double, IGeoCoordinate>>> panoramaLocations = null;
     private SortedMap<Double, List<Pair<AzimuthElevationAngle, IGeoCoordinate>>> panoramaViewingAngles = null;

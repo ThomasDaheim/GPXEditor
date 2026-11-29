@@ -34,8 +34,8 @@ import javafx.application.Platform;
 import javafx.geometry.BoundingBox;
 import javafx.scene.image.Image;
 import org.apache.commons.io.FilenameUtils;
-import tf.gpx.edit.elevation.SRTMDataHelper;
-import tf.gpx.edit.elevation.SRTMDataKey;
+import tf.geo.LatLon;
+import tf.geo.service.SrtmTile;
 import tf.gpx.edit.helper.BoundingBoxHelper;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 
@@ -52,9 +52,8 @@ class ImageStore {
     
     private boolean initDone = false;
     
-    private final Map<SRTMDataKey, ImageData> imageDataStore = new HashMap<>();
-    // TFE, 20211104: helper map to speed up dataKeyForName()
-    private final Map<String, SRTMDataKey> imageKeyStore = new HashMap<>();
+    // TFE, 20261129: key is the tile name, e.g. N46E011 (plan 2a) - the former SRTMDataKey needed a helper map for speed
+    private final Map<String, ImageData> imageDataStore = new HashMap<>();
     private final Map<MapImage, Image> imageStore = new HashMap<>();
     
     // this only makes sense with options
@@ -90,14 +89,14 @@ class ImageStore {
         final List<MapImage> result = new ArrayList<>();
         
         // iterate over all image json files from top left to lower right and add all relevant images to list
-        final String topleft = SRTMDataHelper.getNameForCoordinate(boundingBox.getMaxX(), boundingBox.getMinY());
-        final String bottomright = SRTMDataHelper.getNameForCoordinate(boundingBox.getMinX(), boundingBox.getMaxY());
+        final String topleft = tileName(boundingBox.getMaxX(), boundingBox.getMinY());
+        final String bottomright = tileName(boundingBox.getMinX(), boundingBox.getMaxY());
 //        System.out.println("BoundingBox: " + boundingBox + ", topleft: " + topleft + ", bottomright: " + bottomright);
 
-        final int maxLat = SRTMDataHelper.getLatitudeForName(topleft);
-        final int maxLon = SRTMDataHelper.getLongitudeForName(bottomright);
-        final int minLat = SRTMDataHelper.getLatitudeForName(bottomright);
-        final int minLon = SRTMDataHelper.getLongitudeForName(topleft);
+        final int maxLat = SrtmTile.latitude(topleft);
+        final int maxLon = SrtmTile.longitude(bottomright);
+        final int minLat = SrtmTile.latitude(bottomright);
+        final int minLon = SrtmTile.longitude(topleft);
 //        System.out.println("maxLat: " + maxLat + ", maxLon: " + maxLon + ", minLat: " + minLat + ", minLon: " + minLon);
         
         assert maxLat >= minLat;
@@ -121,7 +120,7 @@ class ImageStore {
                         break;
                     }
                     // read json if not already in store
-                    final ImageData imageData = getDataForName(SRTMDataHelper.getNameForCoordinate(lat, lon));
+                    final ImageData imageData = getDataForName(tileName(lat, lon));
                     // if we have one, lets check images
                     if (imageData != null) {
                         for (MapImage image : imageData) {
@@ -135,7 +134,7 @@ class ImageStore {
             } else {
                 for (int lon = minLon; lon <= maxLon; lon++) {
                     // read json if not already in store
-                    final ImageData imageData = getDataForName(SRTMDataHelper.getNameForCoordinate(lat, lon));
+                    final ImageData imageData = getDataForName(tileName(lat, lon));
                     // if we have one, lets check images
                     if (imageData != null) {
                         for (MapImage image : imageData) {
@@ -162,40 +161,30 @@ class ImageStore {
         }
 
         // check store for matching data
-        SRTMDataKey dataKey = dataKeyForName(name);
-        
-        if (dataKey == null) {
-            if (!initDone) {
-                // if not found: try to read file and add to store
-                result = ImageDataReader.getInstance().readImageData(name, GPXEditorPreferences.IMAGE_INFO_PATH.getAsType());
-            }
-            
+        result = imageDataStore.get(name);
+
+        if (result == null && !initDone) {
+            // if not found: try to read file and add to store
+            result = ImageDataReader.getInstance().readImageData(name, GPXEditorPreferences.IMAGE_INFO_PATH.getAsType());
+
             if (result != null) {
                 imageDataStore.put(result.getKey(), result);
             }
-        } else {
-            result = imageDataStore.get(dataKey);
         }
-        
+
 //        System.out.println("    getDataForName END: " + dataName + ", " + Instant.now());
         return result;
     }
-    
-    private SRTMDataKey dataKeyForName(final String dataName) {
-        SRTMDataKey result = null;
-        
-//        final List<SRTMDataKey> dataEntries = imageDataStore.keySet().stream().
-//                filter((SRTMDataKey key) -> {
-//                    return key.getKey().equals(dataName);
-//                }).
-//                sorted((SRTMDataKey key1, SRTMDataKey key2) -> key1.getValue().compareTo(key2.getValue())).
-//                collect(Collectors.toList());
 
-        if (imageKeyStore.containsKey(dataName)) {
-            result = imageKeyStore.get(dataName);
+    // TFE, 20261129: tile names from GeoHelper (plan 2a) - the map can show more than -90..90 / -180..180, the tiles can't
+    private static String tileName(final double latitude, final double longitude) {
+        final double lat = Math.max(-90.0, Math.min(90.0, latitude));
+        double lon = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+        if (longitude == 180.0) {
+            // the old naming kept 180 - needed by the wrapping in getImagesInBoundingBox()
+            lon = 180.0;
         }
-        
-        return result;
+        return SrtmTile.name(new LatLon(lat, lon));
     }
     
     protected void init() {
@@ -206,18 +195,7 @@ class ImageStore {
         for (String dataName : dataNames) {
             getDataForName(dataName);
         }
-        
-        // TFE, 20211104: unfortunately, the lookup of an SRTMDataKey from the imageDataStore is slow when only using the "filename" like N13E100
-        // Therefore we use the approach to have an intermediate map to quickly find SRTMDataKey for "filename" first
-        for (SRTMDataKey key : imageDataStore.keySet()) {
-            final String dataKey = key.getKey();
-            
-            // we can't have a file twice
-            assert !imageKeyStore.containsKey(dataKey);
 
-            imageKeyStore.put(dataKey, key);
-        }
-        
         initDone = true;
     }
 }

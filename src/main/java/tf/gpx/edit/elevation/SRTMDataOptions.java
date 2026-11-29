@@ -25,57 +25,48 @@
  */
 package tf.gpx.edit.elevation;
 
+import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 
 /**
+ * Where the SRTM files are and how to read between their grid points - since plan 2a with GeoHelper's
+ * SrtmInterpolation instead of the former SRTMDataAverage.
  *
  * @author thomas
  */
 public class SRTMDataOptions {
-    public enum SRTMDataAverage {
-        NEAREST_ONLY("Use only nearest data point"),
-        AVERAGE_NEIGHBOURS("Average neighbouring data points");
-
-        private final String description;
-
-        SRTMDataAverage(String value) {
-            description = value;
-        }
-
-        @Override
-        public String toString() {
-            return description;
-        }
-    }
-    
-    private SRTMDataAverage dataAverage;
+    private SrtmInterpolation interpolation;
     private String dataPath;
-    private ISRTMDataReader dataReader;
-    
+
+    /**
+     * Interpolation and folder from the preferences.
+     */
     public SRTMDataOptions() {
-        this(GPXEditorPreferences.SRTM_DATA_AVERAGE.getAsType(), GPXEditorPreferences.SRTM_DATA_PATH.getAsType(), SRTMDataReader.getInstance());
+        this(GPXEditorPreferences.srtmInterpolation(), GPXEditorPreferences.SRTM_DATA_PATH.getAsString());
     }
 
-    public SRTMDataOptions(final SRTMDataAverage average) {
-        this(average, GPXEditorPreferences.SRTM_DATA_PATH.getAsType(), SRTMDataReader.getInstance());
+    /**
+     * @param interpolation how to read between the grid points - the folder comes from the preferences
+     */
+    public SRTMDataOptions(final SrtmInterpolation interpolation) {
+        this(interpolation, GPXEditorPreferences.SRTM_DATA_PATH.getAsString());
     }
-    
-    public SRTMDataOptions(final SRTMDataAverage average, final String path) {
-        this(average, path, SRTMDataReader.getInstance());
-    }
-    
-    public SRTMDataOptions(final SRTMDataAverage average, final String path, final ISRTMDataReader reader) {
-        dataAverage = average;
+
+    /**
+     * @param interpolation how to read between the grid points
+     * @param path folder of the SRTM files
+     */
+    public SRTMDataOptions(final SrtmInterpolation interpolation, final String path) {
+        this.interpolation = interpolation;
         dataPath = path;
-        dataReader = reader;
     }
 
-    public SRTMDataAverage getSRTMDataAverage() {
-        return dataAverage;
+    public SrtmInterpolation getSrtmInterpolation() {
+        return interpolation;
     }
 
-    public void setSRTMDataAverage(final SRTMDataAverage average) {
-        dataAverage = average;
+    public void setSrtmInterpolation(final SrtmInterpolation value) {
+        interpolation = value;
     }
 
     public String getSRTMDataPath() {
@@ -84,15 +75,6 @@ public class SRTMDataOptions {
 
     public SRTMDataOptions setSRTMDataPath(final String path) {
         dataPath = path;
-        return this;
-    }
-
-    public ISRTMDataReader getSRTMDataReader() {
-        return dataReader;
-    }
-
-    public SRTMDataOptions setSRTMDataReader(final ISRTMDataReader reader) {
-        dataReader = reader;
         return this;
     }
 }

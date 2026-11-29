@@ -37,7 +37,8 @@ import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
 import tf.gpx.edit.elevation.IElevationProvider;
-import tf.gpx.edit.elevation.SRTMDataHelper;
+import tf.geo.LatLon;
+import tf.geo.service.SrtmTile;
 import tf.gpx.edit.elevation.SRTMDataOptions;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXRoute;
@@ -162,12 +163,28 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
         }
     }
     
+    /**
+     * TFE, 20261129: "Only assign for missing elevations" assigned exactly the points WITH an elevation (plan 2a).
+     *
+     * @param alwaysAssign "Always assign elevation"
+     * @param currentElevation elevation of the waypoint now - NO_ELEVATION if it has none
+     * @return true if the waypoint gets an elevation
+     */
+    static boolean needsElevation(final boolean alwaysAssign, final double currentElevation) {
+        return alwaysAssign || currentElevation == IElevationProvider.NO_ELEVATION;
+    }
+
     private void assignElevation(final Set<GPXWaypoint> gpxWayPoints) {
         // TFE, 20210207: wherever possible do complete list of waypoints!
         if (WorkMode.CHECK_DATA_FILES.equals(myWorkMode)) {
             // file a set with the required data field names
             for (GPXWaypoint gpxWayPoint : gpxWayPoints) {
-                requiredDataFiles.add(SRTMDataHelper.getNameForCoordinate(gpxWayPoint.getLatitude(), gpxWayPoint.getLongitude()));
+                // TFE, 20261129: tile names from GeoHelper (plan 2a) - coordinates outside +-90 / +-180 have no tile
+                try {
+                    requiredDataFiles.add(SrtmTile.name(new LatLon(gpxWayPoint.getLatitude(), gpxWayPoint.getLongitude())));
+                } catch (IllegalArgumentException ex) {
+                    // no tile, no elevation
+                }
             }
         } else {
             final List<GPXWaypoint> assignPoints = new ArrayList<>();
@@ -177,7 +194,7 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
             for (GPXWaypoint gpxWayPoint : gpxWayPoints) {
                 final double currentElevation = gpxWayPoint.getElevation();
 
-                if (alwaysAssign || currentElevation != IElevationProvider.NO_ELEVATION) {
+                if (needsElevation(alwaysAssign, currentElevation)) {
                     assignPoints.add(gpxWayPoint);
                 } else {
                     alreadyHeightCount++;

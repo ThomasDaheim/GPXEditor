@@ -25,6 +25,7 @@
  */
 package tf.gpx.edit.elevation;
 
+import tf.geo.service.ElevationSource;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 
 /**
@@ -58,6 +59,20 @@ public class ElevationProviderOptions {
 
         LookUpMode(String value) {
             description = value;
+        }
+
+        /**
+         * TFE, 20261129: the same choice for GeoHelper's ElevationLookup (plan 2a).
+         *
+         * @return SRTM_LAST = openrouteservice first, SRTM_NONE = openrouteservice only
+         */
+        public ElevationSource toElevationSource() {
+            return switch (this) {
+                case SRTM_ONLY -> ElevationSource.SRTM_ONLY;
+                case SRTM_FIRST -> ElevationSource.SRTM_FIRST;
+                case SRTM_LAST -> ElevationSource.ORS_FIRST;
+                case SRTM_NONE -> ElevationSource.ORS_ONLY;
+            };
         }
 
         @Override

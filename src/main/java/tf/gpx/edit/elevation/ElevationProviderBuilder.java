@@ -25,42 +25,69 @@
  */
 package tf.gpx.edit.elevation;
 
+import tf.gpx.edit.helper.GPXEditorPreferences;
+
 /**
- * Builder to handle all attributes that can be used in determining elevation.
- * 
+ * Builds an ElevationProvider from its options - the openrouteservice key comes from the preferences unless set here.
+ *
  * @author thomas
  */
 public class ElevationProviderBuilder {
     private ElevationProviderOptions elevOptions = new ElevationProviderOptions();
     private SRTMDataOptions srtmOptions = new SRTMDataOptions();
-    
+    private String orsApiKey = null;
+    private tf.geo.service.ElevationProvider openRouteService = null;
+
     public ElevationProviderBuilder() {
     }
-    
+
     public ElevationProviderBuilder(final ElevationProviderOptions elevOpts) {
         elevOptions = elevOpts;
     }
-    
+
     public ElevationProviderBuilder(final SRTMDataOptions srtmOpts) {
         srtmOptions = srtmOpts;
     }
-    
+
     public ElevationProviderBuilder(final ElevationProviderOptions elevOpts, final SRTMDataOptions srtmOpts) {
         elevOptions = elevOpts;
         srtmOptions = srtmOpts;
     }
-    
+
     public ElevationProviderBuilder setElevationProviderOptions(final ElevationProviderOptions elevOpts) {
         elevOptions = elevOpts;
         return this;
     }
-    
+
     public ElevationProviderBuilder setSRTMDataOptions(final SRTMDataOptions srtmOpts) {
         srtmOptions = srtmOpts;
         return this;
     }
-    
+
+    /**
+     * TFE, 20261129: the openrouteservice API key to use instead of the one in the preferences (plan 2a).
+     *
+     * @param apiKey the key - empty means "no key": openrouteservice isn't asked then
+     * @return this builder
+     */
+    public ElevationProviderBuilder setOpenRouteServiceKey(final String apiKey) {
+        orsApiKey = apiKey;
+        return this;
+    }
+
+    /**
+     * TFE, 20261129: for the tests - openrouteservice without the internet (plan 2a).
+     *
+     * @param ors stands in for openrouteservice
+     * @return this builder
+     */
+    ElevationProviderBuilder setOpenRouteService(final tf.geo.service.ElevationProvider ors) {
+        openRouteService = ors;
+        return this;
+    }
+
     public ElevationProvider build() {
-        return new ElevationProvider(elevOptions, srtmOptions);
+        final String key = orsApiKey != null ? orsApiKey : GPXEditorPreferences.ROUTING_API_KEY.getAsString();
+        return new ElevationProvider(elevOptions, srtmOptions, openRouteService != null ? openRouteService : ElevationProvider.openRouteService(key));
     }
 }
