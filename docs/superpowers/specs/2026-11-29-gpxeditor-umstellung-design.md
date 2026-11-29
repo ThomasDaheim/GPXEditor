@@ -47,7 +47,7 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 |------|--------|--------|
 | [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
 | [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | erledigt 29.11.2026 (GeoHelper ..8372c66, GeoTagger ..a264870, GPXEditor ..e5d0dd7), manuell geprüft; dabei behoben: abgeleitete Werte (Slope, ±dH, Min/Max-Höhe) nach Höhen-/Positionsänderung, „Show SRTM data“ ohne Fenster, Höhenprofil nach dem Zuweisen (alle älter als Plan 2a) |
-| 2b Mapbox & ExifTool | Mapbox-Reverse in `LatLonInfoViewer` über GeoHelper (`Place` + Postleitzahl/Adresse/District), MakeImageJSON auf ExifToolHelper | offen |
+| [2b Mapbox & ExifTool](../plans/2026-11-29-plan-2b-mapbox-exiftool.md) | „What is here?“ über GeoHelpers Reverse-Geocoder (Mapbox/GeoNames, `PlaceDetails` mit Adresse/Postleitzahl/District), Dienstauswahl nach GeoHelper, `ExifToolLocator` nach ExifToolHelper 1.1, MakeImageJSON auf ExifToolHelper | geschrieben 29.11.2026, wartet auf Prüfung |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
 | 5 Undo vervollständigen | | offen |
