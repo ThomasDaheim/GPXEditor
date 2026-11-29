@@ -27,6 +27,7 @@ package tf.gpx.edit.helper;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
 
@@ -34,9 +35,17 @@ import tf.gpx.edit.elevation.ElevationProviderOptions;
  * Preferences of GPXEditor on JavaHelper's NodePreferencesStore - see plan 1 (docs/superpowers/plans/2026-11-29-plan-1-fundament.md).
  */
 public class TestGPXEditorPreferences {
+    @BeforeEach
+    public void setUp() {
+        // the tests write into the store and clear it - never in the real settings (final review of plan 1)
+        PreferencesTestSupport.assumeTestNode();
+    }
+
     @AfterEach
     public void tearDown() {
-        GPXEditorPreferences.store().clear();
+        if (PreferencesTestSupport.isClearableTestNode(GPXEditorPreferences.store().node().absolutePath())) {
+            GPXEditorPreferences.store().clear();
+        }
     }
 
     @Test

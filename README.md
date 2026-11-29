@@ -25,7 +25,7 @@ So it was time to start a new self-learning project. And here you see the result
 
 * Note on Windows exe: "gradlew jpackageImage" creates a portable folder build/jpackage/image/GPXEditor with GPXEditor.exe and its own Java runtime incl. JavaFX - no installed Java required. "gradlew jpackageInstaller" additionally creates an installer build/jpackage/installer/GPXEditor-&lt;version&gt;.exe (requires WiX Toolset 3). The JavaFX jmods are downloaded once from gluonhq.com.
 
-* Note on tests: "gradlew test" (part of "gradlew build") runs all tests that work offline and without windows. "gradlew onlineTest" runs the tests that need the internet (openrouteservice, Mapbox, SRTM downloads) - they need the API keys in the preferences node of the tests. All tests use their own preferences node (tf/gpx/edit/test) - your settings stay untouched. Details in the section "Tests" of build.gradle.
+* Note on tests: "gradlew test" (part of "gradlew build") runs all tests that work offline and without windows. "gradlew onlineTest" runs the tests that need the internet (openrouteservice, Mapbox, SRTM downloads) - they need the API keys in their own preferences node (tf/gpx/edit/online). All other tests use the preferences node tf/gpx/edit/test - your settings stay untouched. Details in the section "Tests" of build.gradle.
 
 * Note on height data files: There are a number of data files with height data available that can be used. GPXEditor can read SRTM files (*.hgt) for both 3 and 1 arsec resolution. A comparison of available datasets can be found under https://www.gpsvisualizer.com/elevation with links to download the required files.
 

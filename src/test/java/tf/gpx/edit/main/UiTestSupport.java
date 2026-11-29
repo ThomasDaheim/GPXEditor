@@ -30,9 +30,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import org.junit.jupiter.api.Assumptions;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.helper.GPXEditorPreferences;
+import tf.gpx.edit.helper.PreferencesTestSupport;
 import tf.gpx.edit.viewer.TrackMap;
 
 /**
@@ -62,9 +62,9 @@ final class UiTestSupport {
      * @throws org.opentest4j.TestAbortedException if the test node isn't set - the test is skipped then
      */
     static void preparePreferences() {
-        // started without the Gradle test tasks (e.g. another IDE runner) clear() would wipe the real settings
-        Assumptions.assumeTrue(String.valueOf(System.getProperty("gpxeditor.preferences")).startsWith(TEST_NODE),
-                "UI tests need -Dgpxeditor.preferences=" + TEST_NODE + " - run them via Gradle");
+        // started without the Gradle test tasks (e.g. another IDE runner) clear() would wipe the real settings - checks
+        // the node the store is bound to, not the property (final review of plan 1)
+        PreferencesTestSupport.assumeTestNode();
         GPXEditorPreferences.store().clear();
         // otherwise every start asks a public IP service where we are
         GPXEditorPreferences.PAN_TO_CURRENTLOCATION_ON_START.put(false);

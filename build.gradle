@@ -43,7 +43,7 @@
 //     rebuild (~20s for jpackageImage)
 //   - jpackage only builds for the OS it runs on - the jpackage tasks are set up for Windows x64 only
 //   - tests with tag "Online" (openrouteservice, Mapbox, SRTM downloads, public IP) are not part of build - they need
-//     the internet and API keys in the test preferences node tf/gpx/edit/test (plan 1, 20261129)
+//     the internet and API keys in the preferences node tf/gpx/edit/online (plan 1, 20261129)
 //
 // History of the build file cleanup (TFE, 20261026)
 //   - gradle-wrapper.jar is now tracked in git (was excluded by *.jar in .gitignore)
@@ -325,13 +325,15 @@ tasks.named('run', JavaExec) {
 //                                        once per plan before the manual check (layout, focus, Windows scaling)
 //   gradlew build uiTest -PuiTests=<class>[,<class>.<method>...] -> unit tests and some UI tests in one call
 //   a failed UI test is repeated once in the same run (test-retry) and listed as flaky in the report
-//   gradlew onlineTest               -> only the tests that need the internet (tag "Online") - they need the API keys
-//                                        (routingApiKey, matchingApiKey) and SRTMDataPath in the test preferences node
+//   gradlew onlineTest                -> only the tests that need the internet (tag "Online") - they need the API keys
+//                                        (routingApiKey, matchingApiKey) and SRTMDataPath in the preferences node
+//                                        tf/gpx/edit/online (no test clears that one)
 //   gradlew test -PofflineCheck       -> test with all http(s) traffic sent to a closed port - proves that test needs
 //                                        no internet
 //   gradlew test --tests <class>      -> exactly that class or suite (e.g. from NetBeans), all tags included
 //   suites for NetBeans: tf.gpx.edit.testsuites.NonUITests / UITests
-// all test tasks use their own preferences node tf/gpx/edit/test - the real settings of GPXEditor stay untouched
+// all test tasks use their own preferences node tf/gpx/edit/test (onlineTest: tf/gpx/edit/online) - the real settings
+// of GPXEditor stay untouched
 // ---------------------------------------------------------------------------------------------------------------------
 // with --tests (a single class or suite) everything selected runs; without it the suites are left out - otherwise the
 // suite would run all tests a second time
@@ -373,13 +375,15 @@ tasks.named('test', Test) {
 
 tasks.register('onlineTest', Test) {
     group = 'verification'
-    description = 'Runs the tests that need the internet - needs the API keys in the test preferences node tf/gpx/edit/test.'
+    description = 'Runs the tests that need the internet - needs the API keys in the preferences node tf/gpx/edit/online.'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {
         includeTags 'Online'
         excludeEngines 'junit-platform-suite'
     }
+    // a node of its own: test and the UI tests clear tf/gpx/edit/test - the API keys entered here stay (final review)
+    systemProperty 'gpxeditor.preferences', 'tf/gpx/edit/online'
     mustRunAfter 'test'
 }
 

@@ -31,6 +31,7 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | F4 | 29.11.2026 | ExifTool-Pfad als neue Einstellung, beim ersten Start über PATH bzw. den winget-Ordner gesucht (wie GeoTagger). |
 | F5 | 29.11.2026 | Netztests: in Plan 1 mit Tag `Online` aus `build` ausgeschlossen; in Plan 2 durch Offline-Tests mit Fakes ersetzt bzw. entfernt, wo GeoHelper den Code übernimmt. |
 | F6 | 29.11.2026 | UI-Test-Infrastruktur (TestFX, Monocle, `uiTest`/`uiTestScreen`, test-retry) in Plan 1, nach dem Vorbild von GeoTagger. |
+| T1 | 29.11.2026 | Test-Einstellungen (Plan 1): `test`, `uiTest`, `uiTestScreen` nutzen den Knoten `tf/gpx/edit/test` (uiTest je Worker darunter), `onlineTest` den Knoten `tf/gpx/edit/online`, den kein Test löscht – dort trägt man API-Keys und SRTM-Pfad für die Online-Tests ein. Tests löschen Einstellungen nur, wenn der Store wirklich an `tf/gpx/edit/test` gebunden ist. |
 | F7 | 29.11.2026 | Track invertieren: Zeiten spiegeln, t' = Start + Ende − t je invertiertem Element; Dauer bleibt positiv und gleich lang. |
 
 Noch offen (bis zu den jeweiligen Plänen): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format), F9 Undo-Umfang
@@ -43,7 +44,7 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 
 | Plan | Inhalt | Status |
 |------|--------|--------|
-| [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | geschrieben |
+| [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | umgesetzt 29.11.2026 (6c44e68..), manuelle Prüfung offen |
 | 2 Dienste & ExifTool | SRTM/openrouteservice/Mapbox aus GeoHelper 1.1, MakeImageJSON auf ExifToolHelper, openelevation-Bug und Download-Fehler | offen |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
