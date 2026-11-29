@@ -383,6 +383,11 @@ public abstract class AbstractChart extends AreaChart<Number, Number> implements
                         // TFE, 20220325: restore previous visibility
                         getChart().setVisible(wasVisible);
                     }
+
+                    // TFE, 20261129: now the data is there - the pane decides whether it is shown (plan 2a check)
+                    if (myChartsPane != null) {
+                        myChartsPane.chartDataShown();
+                    }
                 
 //                    Instant endShow = Instant.now();
 //                    System.out.println(getChartName() + "Chart.setGPXWaypoints, show:  " + ChronoUnit.MILLIS.between(startShow, endShow) + " milliseconds");

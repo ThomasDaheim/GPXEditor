@@ -2240,12 +2240,24 @@ public class GPXEditor implements Initializable {
                 getHostServices(),
                 gpxLineItems);
         endAction(result);
-        
+
+        elevationsAssigned(result);
+    }
+
+    /**
+     * TFE, 20261129: after "Assign SRTM height values" - separate for the UI tests.
+     *
+     * @param result true if elevations were assigned
+     */
+    void elevationsAssigned(final boolean result) {
         if (result) {
             refresh();
+            // TFE, 20261129: map and charts as well - a track without elevations had no data in its height chart
+            // (finding at the check of plan 2a)
+            refillGPXWaypointList(true);
         }
     }
-    
+
     private void showSRTMData(final Event event) {
         SRTMDataViewer.getInstance().showSRTMData();
     }

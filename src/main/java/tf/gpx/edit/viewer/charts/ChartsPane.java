@@ -76,6 +76,8 @@ public class ChartsPane extends BorderPane implements IPreferencesHolder {
     private final List<IChart<?>> baseCharts = new ArrayList<>();
     private final List<IChart<?>> additionalCharts = new ArrayList<>();
     private double totalYAxisWidth = YAXIS_WIDTH + YAXIS_SEP;
+    // TFE, 20261129: does the user want to see the charts - set by the button of the map, see doSetVisible()
+    private boolean wantVisible = false;
 
     private ChartsPane() {
         initialize();
@@ -257,7 +259,6 @@ public class ChartsPane extends BorderPane implements IPreferencesHolder {
         speedGroup.getChildren().addAll(STACK_PANE.getChildren());
         STACK_PANE.getChildren().clear();
         
-        final boolean isVisible = isVisible();
         setVisible(false);
         final AtomicBoolean hasData = new AtomicBoolean(false);
         // show all charts
@@ -270,8 +271,26 @@ public class ChartsPane extends BorderPane implements IPreferencesHolder {
         setupChart(SpeedChart.getInstance(), GPXEditorPreferences.SHOW_SPEED_CHART.getAsType(), hasData, lineItems, doFitBounds);
 
         STACK_PANE.getChildren().addAll(speedGroup.getChildren());
-        
-        setVisible(isVisible && hasData.get());
+
+        // TFE, 20261129: the charts calculate in a background task - their data isn't there yet; each chart calls
+        // chartDataShown() when it is (finding at the check of plan 2a: once hidden for a track without elevations the
+        // pane never came back)
+        updateVisibility();
+    }
+
+    /**
+     * TFE, 20261129: called by a chart when it has shown its data - the pane is shown if the user wants to see it (button
+     * of the map) and a chart has data.
+     */
+    void chartDataShown() {
+        updateVisibility();
+    }
+
+    private void updateVisibility() {
+        final boolean hasData = charts.stream().anyMatch((t) -> {
+            return !t.getChart().isDisabled() && t.hasNonZeroData();
+        });
+        setVisible(wantVisible && hasData);
 
         // if visible changes to false, also the button needs to be pressed
         TrackMap.getInstance().setChartsPaneButtonState(TrackMap.MapButtonState.fromBoolean(isVisible()));
@@ -341,6 +360,8 @@ public class ChartsPane extends BorderPane implements IPreferencesHolder {
     }
     
     public void doSetVisible(final boolean visible) {
+        // TFE, 20261129: the wish of the user (button of the map) - kept while tracks without data hide the pane
+        wantVisible = visible;
         setVisible(visible);
         layout();
     }

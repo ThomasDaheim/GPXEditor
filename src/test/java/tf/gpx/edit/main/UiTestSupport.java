@@ -28,11 +28,13 @@ package tf.gpx.edit.main;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javafx.scene.control.TreeTableView;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.PreferencesTestSupport;
+import tf.gpx.edit.items.GPXLineItem;
 import tf.gpx.edit.viewer.TrackMap;
 
 /**
@@ -104,6 +106,17 @@ final class UiTestSupport {
      */
     static void reset(final GPXEditorManager manager) {
         if (manager != null && manager.getController() != null) {
+            // a changed file would ask "save changes?" in a dialog - nothing of a test is saved (deferred minor of plan 1)
+            for (Window window : List.copyOf(Window.getWindows())) {
+                if (window.getScene() != null && window.getScene().lookup("#gpxFileListXML") instanceof TreeTableView<?> fileList
+                        && fileList.getRoot() != null) {
+                    fileList.getRoot().getChildren().forEach((item) -> {
+                        if (item.getValue() instanceof GPXLineItem lineItem) {
+                            lineItem.resetHasUnsavedChanges();
+                        }
+                    });
+                }
+            }
             manager.getController().closeAllFiles();
         }
     }
