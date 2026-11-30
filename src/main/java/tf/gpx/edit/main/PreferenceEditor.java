@@ -72,6 +72,7 @@ import jfxtras.styles.jmetro.Style;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.algorithms.smoother.WaypointSmoothing;
+import tf.geo.service.PlaceService;
 import tf.geo.service.SrtmFormat;
 import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
@@ -144,6 +145,11 @@ public class PreferenceEditor extends AbstractStage {
     private final ChoiceBox<TrackMap.RoutingProfile> profileChoiceBox = 
             EnumHelper.getInstance().createChoiceBox(TrackMap.RoutingProfile.class, GPXEditorPreferences.ROUTING_PROFILE.getAsType());
     private final TextField matchingApiKeyText = initWideTextField(new TextField(), 700);
+    // TFE, 20261130: service of "What is here?" via GeoHelper (plan 2b)
+    private final ChoiceBox<PlaceService> placeServiceChoiceBox =
+            EnumHelper.getInstance().createChoiceBox(PlaceService.class, GPXEditorPreferences.PLACE_SERVICE.getAsType());
+    private final TextField geoNamesUserText = initWideTextField(new TextField(), 200);
+    private final TextField placeLanguageText = initWideTextField(new TextField(), 80);
 
     private final TextField wayLblSizeText = initNumberField(new TextField(), false);
     private final TextField wayLblAngleText = initNumberField(new TextField(), false);
@@ -558,8 +564,26 @@ public class PreferenceEditor extends AbstractStage {
         rowNum++;
         addPrefInput(
                 "MapBox API key:", matchingApiKeyText, 
-                "API key for Mapbox services", 
+                "API key for Mapbox services",
                 0, rowNum, 3, 1);
+
+        rowNum++;
+        // service for "What is here?" (TFE, 20261130: via GeoHelper - plan 2b)
+        addPrefInput(
+                "Place service:", placeServiceChoiceBox,
+                "Service for \"What is here?\" - Mapbox uses the MapBox API key",
+                0, rowNum);
+
+        addPrefInput(
+                "GeoNames user:", geoNamesUserText,
+                "Your user name at geonames.org - needed for GeoNames",
+                2, rowNum);
+
+        rowNum++;
+        addPrefInput(
+                "Place language:", placeLanguageText,
+                "Language of the place names, e.g. de - empty for the default of the service",
+                0, rowNum);
 
         rowNum++;
         // routing profile
@@ -913,6 +937,9 @@ public class PreferenceEditor extends AbstractStage {
         mapLayerTable.setMapLayers(MapLayerUsage.getInstance().getKnownMapLayers());
         routingApiKeyText.setText(GPXEditorPreferences.ROUTING_API_KEY.getAsType());
         matchingApiKeyText.setText(GPXEditorPreferences.MATCHING_API_KEY.getAsType());
+        EnumHelper.getInstance().selectEnum(placeServiceChoiceBox, GPXEditorPreferences.PLACE_SERVICE.getAsType());
+        geoNamesUserText.setText(GPXEditorPreferences.GEONAMES_USERNAME.getAsString());
+        placeLanguageText.setText(GPXEditorPreferences.PLACE_LANGUAGE.getAsString());
         wayLblSizeText.setText(GPXEditorPreferences.WAYPOINT_LABEL_SIZE.getAsString());
         wayLblAngleText.setText(GPXEditorPreferences.WAYPOINT_LABEL_ANGLE.getAsString());
         wayIcnSizeText.setText(GPXEditorPreferences.WAYPOINT_ICON_SIZE.getAsString());
@@ -993,6 +1020,9 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.ROUTING_API_KEY.put(routingApiKeyText.getText().trim());
         GPXEditorPreferences.ROUTING_PROFILE.put(EnumHelper.getInstance().selectedEnumChoiceBox(TrackMap.RoutingProfile.class, profileChoiceBox).name());
         GPXEditorPreferences.MATCHING_API_KEY.put(matchingApiKeyText.getText().trim());
+        GPXEditorPreferences.PLACE_SERVICE.put(EnumHelper.getInstance().selectedEnumChoiceBox(PlaceService.class, placeServiceChoiceBox));
+        GPXEditorPreferences.GEONAMES_USERNAME.put(geoNamesUserText.getText().trim());
+        GPXEditorPreferences.PLACE_LANGUAGE.put(placeLanguageText.getText().trim());
 
         GPXEditorPreferences.WAYPOINT_ICON_SIZE.put(Math.max(Integer.valueOf("0"+wayIcnSizeText.getText().trim()), 0));
         GPXEditorPreferences.WAYPOINT_LABEL_SIZE.put(Math.max(Integer.valueOf("0"+wayLblSizeText.getText().trim()), 0));

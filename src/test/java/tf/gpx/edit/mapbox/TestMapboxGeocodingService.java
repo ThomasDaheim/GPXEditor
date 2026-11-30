@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.helper.GPXEditorPreferences;
-import tf.gpx.edit.helper.LatLonElev;
 
 /**
  * See https://openrouteservice.org/dev/#/api-docs/elevation
@@ -62,24 +61,6 @@ public class TestMapboxGeocodingService {
         Assertions.assertEquals(-118.126839, result.getBoundingBox().getNortheast().getLongitude(), delta);
         Assertions.assertEquals(34.161439, result.getBoundingBox().getNortheast().getLatitude(), delta);
     }
-    
-    @Test
-    public void testMapboxGeocodingServiceReverse() {
-        Assertions.assertFalse(API_KEY.isEmpty());
-        
-        final ReverseGeocodingResult result = MapboxGeocodingService.getInstance().reverseGeocoding(new LatLonElev(34.048051, -118.254187));
 
-        Assertions.assertNotNull(result);
-        Assertions.assertEquals(-118.25411, result.getLatLonElev().getLongitude(), delta);
-        Assertions.assertEquals(34.04826, result.getLatLonElev().getLatitude(), delta);
-        // TFE, 20261031: mapbox changes the nearest address from time to time (was "424 West 6th Street", now "555 South Olive Street")
-        // so only check that all parts are there and consistent - and the values that won't change
-        Assertions.assertFalse(result.getStreet().isEmpty());
-        Assertions.assertTrue(result.getAddress().endsWith(result.getStreet()));
-        Assertions.assertTrue(result.getPlace().startsWith(result.getAddress() + ", Los Angeles, California " + result.getPostcode()));
-        Assertions.assertTrue(result.getPostcode().startsWith("900"));
-        Assertions.assertEquals("Los Angeles County", result.getDistrict());
-        Assertions.assertEquals("California", result.getRegion());
-        Assertions.assertEquals("United States", result.getCountry());
-    }
+    // TFE, 20261130: reverse geocoding is GeoHelper's now (plan 2b) - its parser has offline tests there
 }

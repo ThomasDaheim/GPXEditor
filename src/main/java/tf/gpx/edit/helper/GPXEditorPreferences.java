@@ -32,6 +32,7 @@ import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.WaypointMatching;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.algorithms.smoother.WaypointSmoothing;
+import tf.geo.service.PlaceService;
 import tf.geo.service.SrtmFormat;
 import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
@@ -79,6 +80,11 @@ public enum GPXEditorPreferences implements ITypedPreference {
     // TFE, 20220105: matching of track / route to streets
     MATCHING_API_KEY("matchingApiKey", "", String.class),
     MATCHING_ALGORITHM("matchingAlgorithm", WaypointMatching.MatchingAlgorithm.Mapbox.name(), WaypointMatching.MatchingAlgorithm.class),
+    // TFE, 20261130: service of "What is here?" via GeoHelper (plan 2b) - Mapbox uses MATCHING_API_KEY, the language is
+    // the one of the names ("" = default of the service)
+    PLACE_SERVICE("placeService", PlaceService.MAPBOX.name(), PlaceService.class),
+    GEONAMES_USERNAME("geoNamesUsername", "", String.class),
+    PLACE_LANGUAGE("placeLanguage", "", String.class),
 
     BREAK_DURATION("breakDuration", Integer.toString(StatisticsViewer.BREAK_DURATION), Integer.class),
     SEARCH_RADIUS("searchRadius", Integer.toString(5000), Integer.class),
