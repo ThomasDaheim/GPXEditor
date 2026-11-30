@@ -4,9 +4,10 @@
 //
 // Requirements
 //   - JDK 25 (Gradle toolchain, e.g. Temurin 25) - Gradle 9 via gradlew
-//   - in the local maven repo (~/.m2): tf.JavaHelper:JavaHelper, tf.GeoHelper:GeoHelper (elevation, SRTM) and the
-//     self-built me.himanshusoni.gpxparser:gpx-parser:1.14 (NOT available in maven central - on a fresh machine they
-//     need to be built / installed first: "gradlew build" in JavaHelper and GeoHelper)
+//   - in the local maven repo (~/.m2): tf.JavaHelper:JavaHelper, tf.GeoHelper:GeoHelper (elevation, SRTM, places),
+//     tf.ExifToolHelper:ExifToolHelper (MakeImageJSON) and the self-built me.himanshusoni.gpxparser:gpx-parser:1.14
+//     (NOT available in maven central - on a fresh machine they need to be built / installed first: "gradlew build" in
+//     JavaHelper, GeoHelper and ExifToolHelper)
 //   - only for jpackageInstaller: WiX Toolset 3, found via the %WIX% environment variable set by the WiX installer
 //
 // Main tasks
@@ -98,6 +99,7 @@ repositories {
         content {
             includeGroup 'tf.JavaHelper'
             includeGroup 'tf.GeoHelper'
+            includeGroup 'tf.ExifToolHelper'
             includeGroup 'me.himanshusoni.gpxparser'
         }
     }
@@ -121,6 +123,8 @@ dependencies {
     implementation 'tf.JavaHelper:JavaHelper:1.18'
     // TFE, 20261129: elevation (SRTM, openrouteservice) shared with GeoTagger - plan 2a
     implementation 'tf.GeoHelper:GeoHelper:1.1'
+    // TFE, 20261130: ExifTool for MakeImageJSON, shared with GeoTagger - plan 2b
+    implementation 'tf.ExifToolHelper:ExifToolHelper:1.1'
 
     implementation 'commons-cli:commons-cli:1.11.0'
     implementation 'commons-io:commons-io:2.21.0'
@@ -151,8 +155,6 @@ dependencies {
     implementation 'org.jfxtras:jmetro:11.6.16'
 
     implementation 'uk.com.robust-it:cloning:1.9.12'
-
-    implementation 'org.im4java:im4java:1.4.0'
 
     // TFE, 20211222: Savitzky-Golay-Filter for track smoothing
     implementation 'io.github.ruozhuochen:savitzky-golay-filter:1.0.1'

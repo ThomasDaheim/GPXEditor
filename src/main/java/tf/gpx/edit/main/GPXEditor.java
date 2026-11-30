@@ -101,6 +101,7 @@ import me.himanshusoni.gpxparser.modal.Metadata;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.ArrayUtils;
+import tf.exiftool.ExifToolLocator;
 import tf.gpx.edit.actions.ConvertMeasurableAction;
 import tf.gpx.edit.actions.DeleteWaypointsAction;
 import tf.gpx.edit.actions.InsertWaypointsAction;
@@ -457,8 +458,11 @@ public class GPXEditor implements Initializable {
 
         // set algorithm for distance calculation
         EarthGeometry.getInstance().setDistanceAlgorithm(GPXEditorPreferences.DISTANCE_ALGORITHM.getAsType());
+
+        // TFE, 20261130: ExifTool from the PATH while none is set - silently, only MakeImageJSON needs it (plan 2b)
+        GPXEditorPreferences.exifTool(ExifToolLocator::findOnPath);
     }
-    
+
     public void lateInitialize() {
         Platform.runLater(() -> {
             AboutMenu.getInstance().addAboutMenu(

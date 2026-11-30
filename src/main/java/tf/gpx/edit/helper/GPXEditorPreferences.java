@@ -27,6 +27,9 @@ package tf.gpx.edit.helper;
 
 import eu.hansolo.fx.heatmap.ColorMapping;
 import eu.hansolo.fx.heatmap.OpacityDistribution;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.prefs.Preferences;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.WaypointMatching;
@@ -127,6 +130,8 @@ public enum GPXEditorPreferences implements ITypedPreference {
     IMAGE_INFO_PATH("imageInfoPath", System.getProperty("user.home"), String.class),
     DEFAULT_IMAGE_PATH("defaultImagePath", System.getProperty("user.home"), String.class),
     IMAGE_SIZE("imageSize", Integer.toString(512), Integer.class),
+    // TFE, 20261130: ExifTool for MakeImageJSON - searched on the PATH while empty, see exifTool() (plan 2b)
+    EXIFTOOL_PATH("exifToolPath", "", String.class),
 
     // TFE, 2021222: parameters for filter algorithms
     SMOOTHING_ALGORITHM("smoothingAlgorithm", WaypointSmoothing.SmoothingAlgorithm.Hampel.name(), WaypointSmoothing.SmoothingAlgorithm.class),
@@ -206,6 +211,23 @@ public enum GPXEditorPreferences implements ITypedPreference {
             }
         }
         return "NEAREST_ONLY".equals(SRTM_DATA_AVERAGE.getAsString()) ? SrtmInterpolation.NEAREST : SrtmInterpolation.BILINEAR;
+    }
+
+    /**
+     * TFE, 20261130: the ExifTool executable - the stored one, otherwise the one the finder gives, which is then
+     * stored (plan 2b).
+     *
+     * @param finder searches ExifTool, e.g. on the PATH - only asked while no path is stored
+     * @return the executable, empty if none is stored and the finder has none
+     */
+    public static Optional<Path> exifTool(final Supplier<Optional<Path>> finder) {
+        final String stored = EXIFTOOL_PATH.getAsString().trim();
+        if (!stored.isEmpty()) {
+            return Optional.of(Path.of(stored));
+        }
+        final Optional<Path> found = finder.get();
+        found.ifPresent(path -> EXIFTOOL_PATH.put(path.toString()));
+        return found;
     }
 
     /**

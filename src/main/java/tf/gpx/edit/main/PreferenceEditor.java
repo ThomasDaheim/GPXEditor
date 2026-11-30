@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.event.ActionEvent;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
@@ -72,6 +73,8 @@ import jfxtras.styles.jmetro.Style;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.algorithms.smoother.WaypointSmoothing;
+import java.nio.file.Path;
+import tf.exiftool.ExifToolLocator;
 import tf.geo.service.PlaceService;
 import tf.geo.service.SrtmFormat;
 import tf.geo.service.SrtmInterpolation;
@@ -172,6 +175,9 @@ public class PreferenceEditor extends AbstractStage {
     private final TextField imagePathText = initWideTextField(new TextField(), 400);
     private final TextField defaultImagePathText = initWideTextField(new TextField(), 400);
     private final TextField imageSizeText = initNumberField(new TextField(), false);
+    // TFE, 20261130: ExifTool for MakeImageJSON (plan 2b)
+    private final TextField exifToolPathText = initWideTextField(new TextField(), 400);
+    private final Label exifToolCheckLabel = new Label();
 
     private final CheckBox panToCurrentLocationBox = new CheckBox();
     private final CheckBox validateXMLChkBox = new CheckBox();
@@ -542,6 +548,29 @@ public class PreferenceEditor extends AbstractStage {
         GridPane.setMargin(defaultImagePathBox, INSET_TOP);
 
         rowNum++;
+        // TFE, 20261130: ExifTool for MakeImageJSON - "Check" shows its version like GeoTagger (plan 2b)
+        t = new Tooltip("ExifTool executable - used by MakeImageJSON");
+        addLabel("ExifTool:", t, 0, rowNum);
+        exifToolPathText.setTooltip(t);
+
+        final Button exifToolCheckBtn = new Button("Check");
+        exifToolCheckBtn.setTooltip(new Tooltip("Shows the version of this ExifTool"));
+        exifToolCheckBtn.setOnAction((ActionEvent event) -> {
+            exifToolCheckLabel.setText(checkExifTool(exifToolPathText.getText()));
+        });
+        exifToolPathText.textProperty().addListener((ov, oldValue, newValue) -> {
+            exifToolCheckLabel.setText("");
+        });
+
+        final HBox exifToolBox = new HBox(2);
+        exifToolBox.setAlignment(Pos.CENTER_LEFT);
+        exifToolBox.getChildren().addAll(exifToolPathText, exifToolCheckBtn, exifToolCheckLabel);
+        HBox.setMargin(exifToolCheckLabel, new Insets(0, 0, 0, 8));
+
+        getGridPane().add(exifToolBox, 1, rowNum, 3, 1);
+        GridPane.setMargin(exifToolBox, INSET_TOP);
+
+        rowNum++;
         addSectionHeader(new Label("Map Layer (only after restart)"), rowNum);
 
         rowNum++;
@@ -784,6 +813,19 @@ public class PreferenceEditor extends AbstractStage {
 //        GridPane.setMargin(buttonBox, INSET_TOP_BOTTOM);
     }
     
+    // TFE, 20261130: version of the ExifTool typed in, or what's wrong with it (plan 2b)
+    private static String checkExifTool(final String path) {
+        final String trimmed = path == null ? "" : path.trim().replace("\"", "");
+        if (trimmed.isEmpty()) {
+            return "No ExifTool given";
+        }
+        try {
+            return "ExifTool " + ExifToolLocator.version(Path.of(trimmed));
+        } catch (RuntimeException ex) {
+            return String.valueOf(ex.getMessage());
+        }
+    }
+
     private void addSectionHeader(final Node node, final int rowNum) {
         node.setStyle("-fx-font-weight: bold");
         getGridPane().add(node, 0, rowNum, 1, 1);
@@ -934,6 +976,8 @@ public class PreferenceEditor extends AbstractStage {
         imagePathText.setText(GPXEditorPreferences.IMAGE_INFO_PATH.getAsType());
         defaultImagePathText.setText(GPXEditorPreferences.DEFAULT_IMAGE_PATH.getAsType());
         imageSizeText.setText(GPXEditorPreferences.IMAGE_SIZE.getAsString());
+        exifToolPathText.setText(GPXEditorPreferences.EXIFTOOL_PATH.getAsString());
+        exifToolCheckLabel.setText("");
         mapLayerTable.setMapLayers(MapLayerUsage.getInstance().getKnownMapLayers());
         routingApiKeyText.setText(GPXEditorPreferences.ROUTING_API_KEY.getAsType());
         matchingApiKeyText.setText(GPXEditorPreferences.MATCHING_API_KEY.getAsType());
@@ -1009,6 +1053,7 @@ public class PreferenceEditor extends AbstractStage {
             initPictureIcons = true;
         }
         GPXEditorPreferences.IMAGE_SIZE.put(Math.max(Integer.valueOf("0"+imageSizeText.getText().trim()), 0));
+        GPXEditorPreferences.EXIFTOOL_PATH.put(exifToolPathText.getText().trim());
         if (initPictureIcons) {
             // redraw images on map since something has changes
             TrackMap.getInstance().initPictureIcons();
