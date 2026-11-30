@@ -53,12 +53,17 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 |------|--------|--------|
 | [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
 | [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | erledigt 29.11.2026 (GeoHelper ..8372c66, GeoTagger ..a264870, GPXEditor ..e5d0dd7), manuell geprüft; dabei behoben: abgeleitete Werte (Slope, ±dH, Min/Max-Höhe) nach Höhen-/Positionsänderung, „Show SRTM data“ ohne Fenster, Höhenprofil nach dem Zuweisen (alle älter als Plan 2a) |
-| [2b Mapbox & ExifTool](../plans/2026-11-29-plan-2b-mapbox-exiftool.md) | „What is here?“ über GeoHelpers Reverse-Geocoder (Mapbox/GeoNames, `PlaceDetails` mit Adresse/Postleitzahl/District), Dienstauswahl nach GeoHelper, `ExifToolLocator` nach ExifToolHelper 1.1, MakeImageJSON auf ExifToolHelper | umgesetzt 30.11.2026 (GeoHelper ..ccdba9d, ExifToolHelper ..7461f4a, GeoTagger ..4ce1520, GPXEditor ..ed970c8 + Review-Fix ExifTool-Pfad mit Anführungszeichen), Entscheidungen M1–M6; manuelle Prüfung offen |
+| [2b Mapbox & ExifTool](../plans/2026-11-29-plan-2b-mapbox-exiftool.md) | „What is here?“ über GeoHelpers Reverse-Geocoder (Mapbox/GeoNames, `PlaceDetails` mit Adresse/Postleitzahl/District), Dienstauswahl nach GeoHelper, `ExifToolLocator` nach ExifToolHelper 1.1, MakeImageJSON auf ExifToolHelper | erledigt 30.11.2026 (GeoHelper ..ccdba9d, ExifToolHelper ..7461f4a, GeoTagger ..4ce1520, GPXEditor ..ed970c8 + Review-Fix ExifTool-Pfad mit Anführungszeichen), Entscheidungen M1–M6; manuell geprüft – MakeImageJSON prüft der Nutzer einmal am Ende der Runde |
 | 3 Karte | `TrackMap` auf GeoHelpers `LeafletMapView`, Layer-Gruppen | offen |
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
 | 5 Undo vervollständigen | | offen |
 | 6 LocusMap-Attribute | | offen |
 | 7 Wiki | wikiScreenshots, Seiten abgleichen, Backslash-Seite umbenennen | offen |
+
+Offen aus der Prüfung von Plan 2b (30.11.2026, „für später“): Der Goto-Dialog nimmt z. B. „48° 8′ N, 11° 34′ O“ nicht –
+`LatLonHelper` kennt für die Länge nur E/W (kein deutsches O). Vorschlag: Koordinaten-Parser generischer machen (O/Ost,
+Paar in einem Feld) und nach R1 prüfen, ob er mit GeoTaggers Einfügen von Koordinaten zusammen nach GeoHelper gehört.
+MakeImageJSON prüft der Nutzer nur einmal ganz am Ende der Runde.
 
 Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinaten per Drag & Drop anzeigen, Android-UI (Gluon).
 
