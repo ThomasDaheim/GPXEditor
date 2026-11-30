@@ -63,6 +63,24 @@ public class TestExifToolPreference {
     }
 
     @Test
+    public void quotedPathIsUnquoted() {
+        // final review of plan 2b: Windows' "Copy as path" adds quotes - GPXEditor didn't start anymore
+        GPXEditorPreferences.EXIFTOOL_PATH.put("\"C:\\Tools\\exiftool.exe\"");
+        Assertions.assertEquals(Optional.of(Path.of("C:\\Tools\\exiftool.exe")), GPXEditorPreferences.exifTool(Optional::empty));
+    }
+
+    @Test
+    public void invalidPathAsksTheFinder() {
+        GPXEditorPreferences.EXIFTOOL_PATH.put("C:\\Tools\\exif<tool>.exe");
+        final Path found = Path.of("C:\\Programs\\ExifTool\\exiftool.exe");
+        Assertions.assertEquals(Optional.of(found), GPXEditorPreferences.exifTool(() -> Optional.of(found)));
+        Assertions.assertEquals(found.toString(), GPXEditorPreferences.EXIFTOOL_PATH.getAsString());
+
+        GPXEditorPreferences.EXIFTOOL_PATH.put("C:\\Tools\\exif|tool.exe");
+        Assertions.assertEquals(Optional.empty(), GPXEditorPreferences.exifTool(Optional::empty));
+    }
+
+    @Test
     public void nothingFoundStoresNothing() {
         GPXEditorPreferences.EXIFTOOL_PATH.put("  ");
         Assertions.assertEquals(Optional.empty(), GPXEditorPreferences.exifTool(Optional::empty));

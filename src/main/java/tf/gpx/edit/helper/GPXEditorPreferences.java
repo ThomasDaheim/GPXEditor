@@ -27,6 +27,7 @@ package tf.gpx.edit.helper;
 
 import eu.hansolo.fx.heatmap.ColorMapping;
 import eu.hansolo.fx.heatmap.OpacityDistribution;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -217,13 +218,20 @@ public enum GPXEditorPreferences implements ITypedPreference {
      * TFE, 20261130: the ExifTool executable - the stored one, otherwise the one the finder gives, which is then
      * stored (plan 2b).
      *
-     * @param finder searches ExifTool, e.g. on the PATH - only asked while no path is stored
+     * Quotes around the stored path are ignored, a stored value that is no path counts as none - it must never stop
+     * GPXEditor from starting (final review of plan 2b).
+     *
+     * @param finder searches ExifTool, e.g. on the PATH - only asked while no usable path is stored
      * @return the executable, empty if none is stored and the finder has none
      */
     public static Optional<Path> exifTool(final Supplier<Optional<Path>> finder) {
-        final String stored = EXIFTOOL_PATH.getAsString().trim();
+        final String stored = EXIFTOOL_PATH.getAsString().replace("\"", "").trim();
         if (!stored.isEmpty()) {
-            return Optional.of(Path.of(stored));
+            try {
+                return Optional.of(Path.of(stored));
+            } catch (InvalidPathException ex) {
+                // e.g. "<" in it - search instead
+            }
         }
         final Optional<Path> found = finder.get();
         found.ifPresent(path -> EXIFTOOL_PATH.put(path.toString()));

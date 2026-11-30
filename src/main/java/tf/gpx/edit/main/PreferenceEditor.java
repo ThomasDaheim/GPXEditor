@@ -1053,7 +1053,8 @@ public class PreferenceEditor extends AbstractStage {
             initPictureIcons = true;
         }
         GPXEditorPreferences.IMAGE_SIZE.put(Math.max(Integer.valueOf("0"+imageSizeText.getText().trim()), 0));
-        GPXEditorPreferences.EXIFTOOL_PATH.put(exifToolPathText.getText().trim());
+        // without the quotes of Windows' "Copy as path" - as checked by "Check"
+        GPXEditorPreferences.EXIFTOOL_PATH.put(exifToolPathText.getText().replace("\"", "").trim());
         if (initPictureIcons) {
             // redraw images on map since something has changes
             TrackMap.getInstance().initPictureIcons();
