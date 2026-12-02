@@ -57,6 +57,11 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | K15 | 02.12.2026 | GPXEditor übernimmt GeoHelpers „in der Welt bleiben“ (`worldCopyJump`, Rücksprung nach −180…180 beim weiten Herauszoomen/Schieben) – wie GeoTagger. Folge: über den 180. Längengrad hinaus schieben springt zurück. Vom Nutzer bestätigt 02.12.2026: bleibt so, nicht abschaltbar. |
 | K16 | 02.12.2026 | Ctrl + linke Maustaste gehört auf der ganzen Karte der Rechteckauswahl (GeoHelper) – auch über Leaflet-Controls; kein GPXEditor-Skript nutzt Ctrl-Klicks. |
 | K17 | 02.12.2026 | Startzeit-Messung ohne IP-Standortabfrage (`-mapCenter`): die Abfrage läuft synchron vor dem Fenster und misst sonst Netz und Rate-Limit mit; Vergleich alt/neu auf demselben Rechnerstand, warm gegen warm. |
+| K18 | 02.12.2026 | Neue Datei/neuer Eintrag räumt nur ab, was `TrackMap` selbst gezeigt hat (Marker, Kreise, Namensschilder, Linien, Routen-Bearbeitung); Ruler-Messung, Sonnenauf/-untergang-Linien und Bild-Icons bleiben stehen (Plan 3b, Punkt 8). Vom Nutzer so gewünscht, wenn Ruler- und Bilder-Knopf zu ihrem Zustand passen – Prüfpunkt der manuellen Prüfung. |
+| K19 | 02.12.2026 | `MapHelper.js`, `EditRoutes.js`, `Routing.js` werden unminifiziert geladen, ihre `.min.js` sind gelöscht; `build.gradle` packt diese drei als Ausnahme von „nur `.min.*`“ ein. Bedingung des Nutzers „nur, wenn es die Ladezeit nicht beeinflusst“ gemessen: Lesen + Ausführen aller drei 8,7 ms (`.js`) gegen 9,7 ms (`.min.js`), Startzeit unverändert. Wird die Ladezeit doch spürbar: neu minifizieren, Ausnahme zurücknehmen. |
+| K20 | 02.12.2026 | GeoHelper zeigt Namensschilder und Linien-Tooltips als Text, nicht als HTML (Review Plan 3b): „Hütte <Nord>“ erscheint wörtlich, Markup in GPX-Namen wird nicht ausgeführt. Vorher setzte GPXEditor sie als HTML. |
+| K21 | 02.12.2026 | Eine erneut gezeigte Linie mit gleicher Linienzahl wird an Ort und Stelle geändert (bleibt unter den Auswahl-Kreisen, die sonst nach Klick/Ziehen nicht mehr greifbar wären); ein Klick auf einen Kreis ohne Bewegung meldet nichts – die Datei gilt danach nicht mehr als geändert (älter als 3b). |
+| K22 | 02.12.2026 | `MapMarker.selected()` bleibt (GeoTagger nutzt es – Plan 3b, Punkt 4 lag hier falsch); `ColorMarker` und mit ihm `IMarker` entfallen, `MarkerManager.getSpecialMarker` liefert `MarkerIcon`. |
 
 Noch offen (bis zu den jeweiligen Plänen): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format), F9 Undo-Umfang
 (Vorschlag: alle Aktionen ohne Undo inkl. Merge Files, ohne Schließen; ein Schritt je betroffener Datei), F11 LocusMap (Beispieldateien, Attributliste),
@@ -71,16 +76,26 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 | [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | erledigt 29.11.2026 (GeoHelper ..8372c66, GeoTagger ..a264870, GPXEditor ..e5d0dd7), manuell geprüft; dabei behoben: abgeleitete Werte (Slope, ±dH, Min/Max-Höhe) nach Höhen-/Positionsänderung, „Show SRTM data“ ohne Fenster, Höhenprofil nach dem Zuweisen (alle älter als Plan 2a) |
 | [2b Mapbox & ExifTool](../plans/2026-11-29-plan-2b-mapbox-exiftool.md) | „What is here?“ über GeoHelpers Reverse-Geocoder (Mapbox/GeoNames, `PlaceDetails` mit Adresse/Postleitzahl/District), Dienstauswahl nach GeoHelper, `ExifToolLocator` nach ExifToolHelper 1.1, MakeImageJSON auf ExifToolHelper | erledigt 30.11.2026 (GeoHelper ..ccdba9d, ExifToolHelper ..7461f4a, GeoTagger ..4ce1520, GPXEditor ..ed970c8 + Review-Fix ExifTool-Pfad mit Anführungszeichen), Entscheidungen M1–M6; manuell geprüft – MakeImageJSON prüft der Nutzer einmal am Ende der Runde |
 | [3a Karte: Basis](../plans/2026-11-30-plan-3a-karte-basis.md) | Charakterisierungstests, Startzeit-Messung, GeoHelper erweiterbar (Hook, Callback, Overlays, `MapFeature`, Katalog, Kacheln ohne Netz), `TrackMap` erbt von GeoHelpers `LeafletMapView`, NPE beim Schließen | geschrieben 30.11.2026, geprüft 02.12.2026 (Koordinatenkasten zuoberst links, K6), umgesetzt 02.12.2026 (K13–K17), manuell geprüft 02.12.2026 |
-| [3b Karte: Marker & Tracks](../plans/2026-12-02-plan-3b-karte-marker-tracks.md) | Fund des Nutzers 02.12.2026 (älter als 3a): ein verschobener Trackpunkt-Marker zeichnet die Tracklinie nicht neu – erst nach Speichern oder erneuter Auswahl (`TrackMap.moveGPXWaypoint` setzt nur den Tooltip; vermutete Ursache: `addTrack` rundet auf 6 Nachkommastellen, `startDragMarker` vergleicht Koordinaten exakt). Skizze: GeoHelper zeigt Marker mit eigenen PNG-Icons und Tooltip, Tracklinien mit Linienstil (Farbe, Breite, Deckkraft, Linecap), klickbar/editierbar über IDs; `TrackMap` stellt von globalen JS-Variablen (`marker17`, `track3`) auf IDs um; `addPNGIcon` & Co. aus `TrackMap` entfallen | geschrieben 02.12.2026, wartet auf Prüfung |
+| [3b Karte: Marker & Tracks](../plans/2026-12-02-plan-3b-karte-marker-tracks.md) | Fund des Nutzers 02.12.2026 (älter als 3a): ein verschobener Trackpunkt-Marker zeichnet die Tracklinie nicht neu – erst nach Speichern oder erneuter Auswahl (`TrackMap.moveGPXWaypoint` setzt nur den Tooltip; vermutete Ursache: `addTrack` rundet auf 6 Nachkommastellen, `startDragMarker` vergleicht Koordinaten exakt). Skizze: GeoHelper zeigt Marker mit eigenen PNG-Icons und Tooltip, Tracklinien mit Linienstil (Farbe, Breite, Deckkraft, Linecap), klickbar/editierbar über IDs; `TrackMap` stellt von globalen JS-Variablen (`marker17`, `track3`) auf IDs um; `addPNGIcon` & Co. aus `TrackMap` entfallen | geschrieben 02.12.2026, geprüft 02.12.2026 (Punkte 8–10, K18/K19), umgesetzt 02.12.2026 (K18–K22), wartet auf manuelle Prüfung |
 | 3c Karte: Layer-Gruppen | Skizze siehe K12 | nach 3b |
-
-Ergebnis Plan 3a (02.12.2026, GeoHelper ..e0013a3, GeoTagger ..8bb5be2, GPXEditor ..e5ec4ec): Startzeit gemessen mit
-`tools/measure-startup.ps1` (je 5 Starts, Kacheln aus dem Netz, fester Kartenmittelpunkt) – warm verglichen „window“
-4628 ms statt 4781 ms (−3 %), „map“ 5402 ms statt 5747 ms (−6 %); Ziel K2 erfüllt.
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
 | 5 Undo vervollständigen | | offen |
 | 6 LocusMap-Attribute | | offen |
 | 7 Wiki | wikiScreenshots, Seiten abgleichen, Backslash-Seite umbenennen | offen |
+
+Ergebnis Plan 3a (02.12.2026, GeoHelper ..e0013a3, GeoTagger ..8bb5be2, GPXEditor ..e5ec4ec): Startzeit gemessen mit
+`tools/measure-startup.ps1` (je 5 Starts, Kacheln aus dem Netz, fester Kartenmittelpunkt) – warm verglichen „window“
+4628 ms statt 4781 ms (−3 %), „map“ 5402 ms statt 5747 ms (−6 %); Ziel K2 erfüllt.
+
+Ergebnis Plan 3b (02.12.2026, GeoHelper ..d5619ea, GeoTagger unverändert ..8bb5be2, GPXEditor ..a331da2): Marker und
+Linien von `TrackMap` über GeoHelpers IDs (`showMarkers` mit eigenen PNG-/Kreis-Icons, `showTrack` mit Linienstil und
+Tooltip), `ColorMarker`, `TrackMarker.js` und die globalen JS-Variablen entfallen. **Fund „verschobener Trackpunkt
+zeichnet Linie nicht neu“ behoben**, Ursache bestätigt: `addTrack` schrieb die Linienpunkte mit `%f` (6 Nachkommastellen),
+`startDragMarker` suchte den Punkt per exaktem Koordinatenvergleich – bei Geräten mit 7+ Stellen fand es ihn nicht.
+Jetzt findet GeoHelper den Linienpunkt über seinen Index, und nach dem Loslassen zeichnet `TrackMap` Linie und
+Start/End-Marker aus den GPX-Daten neu. Startzeit (K17, Ausgangsstand da84a7a direkt davor gemessen): „window“ 4673 ms
+statt 5017 ms, „map“ 5522 ms statt 5916 ms – nicht langsamer, Ziel K2 erfüllt. 5000 Trackpunkte + 500 Wegpunkte bis
+„alles auf der Karte“: 1933 ms statt rund 5800 ms (ein `showMarkers` statt 1–3 Skriptaufrufen je Marker).
 
 Offen aus der Prüfung von Plan 2b (30.11.2026, „für später“): Der Goto-Dialog nimmt z. B. „48° 8′ N, 11° 34′ O“ nicht –
 `LatLonHelper` kennt für die Länge nur E/W (kein deutsches O). Vorschlag: Koordinaten-Parser generischer machen (O/Ost,
