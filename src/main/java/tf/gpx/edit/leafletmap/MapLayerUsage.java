@@ -55,7 +55,10 @@ import tf.helper.general.IPreferencesStore;
  */
 public class MapLayerUsage implements IPreferencesHolder {
     private final static MapLayerUsage INSTANCE = new MapLayerUsage();
-    
+
+    // TFE, 20261202: what the map shows - null for TrackMap (plan 3a, K8)
+    private MapLayerState myMapLayerState = null;
+
     // struct to hold the info per layer (both baselayer and overlays)
     private class LayerConfig {
         private static final String DEFAULT_PREF_STRING = 
@@ -167,6 +170,20 @@ public class MapLayerUsage implements IPreferencesHolder {
     
     public static MapLayerUsage getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * TFE, 20261202: for the tests - the map whose layers are saved (plan 3a, K8).
+     *
+     * @param state what the map shows - null for the map of GPXEditor
+     */
+    void setMapLayerState(final MapLayerState state) {
+        myMapLayerState = state;
+    }
+
+    // the map of GPXEditor unless a test has set another one - not created before it is needed
+    private MapLayerState mapLayerState() {
+        return myMapLayerState != null ? myMapLayerState : TrackMap.getInstance();
     }
     
     public List<MapLayer> getKnownMapLayers() {
@@ -415,8 +432,14 @@ public class MapLayerUsage implements IPreferencesHolder {
     
     @Override
     public void savePreferences(final IPreferencesStore store) {
+        final MapLayerState mapState = mapLayerState();
+        // TFE, 20261202: closed before the map was loaded - it can't be asked; base layer and overlays per base layer stay
+        // as loaded (plan 3a, K8)
+        final boolean mapLoaded = mapState.isInitialized();
         // store current baselayer
-        GPXEditorPreferences.INITIAL_BASELAYER.put(TrackMap.getInstance().getCurrentBaselayer());
+        if (mapLoaded) {
+            GPXEditorPreferences.INITIAL_BASELAYER.put(mapState.getCurrentBaselayer());
+        }
         
         // store non-default baselayer and overlays
         store.put(prefKeyAdditionalMaplayer(MapLayer.LayerType.BASELAYER), toPreferenceString(getAdditionalBaselayer()));
@@ -429,7 +452,12 @@ public class MapLayerUsage implements IPreferencesHolder {
             store.put(prefKeyBaselayer(base), myLayerConfig.get(base).toPreferenceString());
 
             // active overlays for enabled base layers - was previously in TrackMap
-            final Map<String, Boolean> overlays = TrackMap.getInstance().getOverlaysForBaselayer(base);
+            final Map<String, Boolean> overlays = new LinkedHashMap<>();
+            if (mapLoaded) {
+                overlays.putAll(mapState.getOverlaysForBaselayer(base));
+            } else {
+                getOverlayConfiguration(base).forEach((overlay, active) -> overlays.put(overlay.getName(), active));
+            }
             
             // changes can have only happened for base layer & overlays that are enabled - all others weren't shown in the map
             for (Entry<String, Boolean> entry : overlays.entrySet()) {
@@ -495,7 +523,8 @@ public class MapLayerUsage implements IPreferencesHolder {
         // no spaces in preference names, please
         return GPXEditorPreferences.OVERLAY_PREFIX + GPXEditorPreferences.SEPARATOR + overlay.getKey().replaceAll("\\s+", "");
     }
-    private static String prefKeyBaselayerOverlay(final MapLayer baselayer, final MapLayer overlay) {
+    // package visible for the tests
+    static String prefKeyBaselayerOverlay(final MapLayer baselayer, final MapLayer overlay) {
         // no spaces in preference names, please
         return prefKeyBaselayer(baselayer) + GPXEditorPreferences.SEPARATOR + prefKeyOverlay(overlay);
     }

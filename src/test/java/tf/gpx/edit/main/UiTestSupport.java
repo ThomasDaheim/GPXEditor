@@ -131,7 +131,7 @@ final class UiTestSupport {
      */
     static GPXEditor waitUntilStarted(final GPXEditorManager manager) throws TimeoutException {
         WaitForAsyncUtils.waitFor(30, TimeUnit.SECONDS, () -> manager.getController() != null);
-        // stop() asks the map for its layers - closing before the map is loaded fails (finding of plan 1, see spec)
+        // the tests work with the loaded map - closing before it is loaded keeps the stored layers since plan 3a (K8)
         WaitForAsyncUtils.waitFor(30, TimeUnit.SECONDS, () -> TrackMap.getInstance().isInitialized());
         WaitForAsyncUtils.waitForFxEvents();
         return manager.getController();

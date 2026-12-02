@@ -109,6 +109,7 @@ import tf.gpx.edit.leafletmap.ColorMarker;
 import tf.gpx.edit.leafletmap.IGeoCoordinate;
 import tf.gpx.edit.leafletmap.IMarker;
 import tf.gpx.edit.leafletmap.MapLayer;
+import tf.gpx.edit.leafletmap.MapLayerState;
 import tf.gpx.edit.leafletmap.MapLayerUsage;
 import tf.gpx.edit.main.GPXEditor;
 import tf.gpx.edit.main.StartupTiming;
@@ -127,7 +128,7 @@ import tf.helper.general.ObjectsHelper;
  * the coordinates and the ctrl + drag selection; TrackMap adds its scripts in onMapCreated().
  * @author thomas
  */
-public class TrackMap extends LeafletMapView implements IPreferencesHolder {
+public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapLayerState {
     private final static String LEAFLET_PATH = "/leaflet";
     private final static String MIN_EXT = ".min";
 
