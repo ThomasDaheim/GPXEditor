@@ -104,6 +104,7 @@ import tf.geo.map.LeafletMapView;
 import tf.geo.map.MapConfig;
 import tf.geo.map.MapFeature;
 import tf.geo.map.MapListener;
+import tf.geo.map.TrackLine;
 import tf.geo.map.ZoomControl;
 import tf.gpx.edit.leafletmap.ColorMarker;
 import tf.gpx.edit.leafletmap.IGeoCoordinate;
@@ -290,8 +291,9 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         ROUTE
     }
     
-    private int varNameSuffix = 1;
-            
+    // TFE, 20261202: one counter for the ids of markers, tracks and routes (plan 3b)
+    private int idCounter = 1;
+
     // TFE, 20181009: store gpxRoute under cursor
     private GPXRoute currentGPXRoute;
     
@@ -307,8 +309,10 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     // TFE, 20261202: the layers given to the map in initMap() - same order as on the page
     private final List<MapLayer> myBaselayer = new ArrayList<>();
     private final List<MapLayer> myOverlays = new ArrayList<>();
-    // suffix for the names of the markers and tracks of the former map base
-    private int mapVarNameSuffix = 1;
+    // TFE, 20261202: ids of the tracks and routes shown via GeoHelper - and per id the shown (thinned out) waypoints of
+    // the line in their order (plan 3b)
+    private final Set<String> shownTracks = new LinkedHashSet<>();
+    private final Map<String, List<GPXWaypoint>> shownLinePoints = new HashMap<>();
 
     private GPXEditor myGPXEditor;
 
@@ -454,7 +458,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             addStyleFromPath(LEAFLET_PATH + "/leaflet" + MIN_EXT + ".css");
 
             // map helper functions for selecting, clicking, ...
-            addScriptFromPath(LEAFLET_PATH + "/MapHelper" + MIN_EXT + ".js");
+            // TFE, 20261202: unminified - changed in plan 3b, no measurable difference in load time
+            addScriptFromPath(LEAFLET_PATH + "/MapHelper.js");
 
             // map helper functions for manipulating layer control entries
             addScriptFromPath(LEAFLET_PATH + "/LayerControl" + MIN_EXT + ".js");
@@ -478,7 +483,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     //            addScriptFromPath(LEAFLET_PATH + "/draw/ext/TouchEvents" + MIN_EXT + ".js");
     //            addScriptFromPath(LEAFLET_PATH + "/draw/edit/handler/Edit.Poly" + MIN_EXT + ".js");
     //            addScriptFromPath(LEAFLET_PATH + "/draw/edit/handler/vertices-edit-lazy" + MIN_EXT + ".js");
-                addScriptFromPath(LEAFLET_PATH + "/EditRoutes" + MIN_EXT + ".js");
+                addScriptFromPath(LEAFLET_PATH + "/EditRoutes.js");
 
                 // https://github.com/smeijer/leaflet-geosearch
                 // https://smeijer.github.io/leaflet-geosearch/#openstreetmap
@@ -495,7 +500,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 addScriptFromPath(LEAFLET_PATH + "/openrouteservice/L.Routing.OpenRouteServiceV2" + MIN_EXT + ".js");
                 addStyleFromPath(LEAFLET_PATH + "/geocoder/Control.Geocoder" + MIN_EXT + ".css");
                 addScriptFromPath(LEAFLET_PATH + "/geocoder/Control.Geocoder" + MIN_EXT + ".js");
-                addScriptFromPath(LEAFLET_PATH + "/Routing" + MIN_EXT + ".js");
+                addScriptFromPath(LEAFLET_PATH + "/Routing.js");
                 // we need an api key
                 execScript("initRouting(\"" + GPXEditorPreferences.ROUTING_API_KEY.getAsString() + "\");");
 
@@ -913,10 +918,10 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 execScript("stopRouting(false);");
             
                 // start new editable gpxRoute
-                final String routeName = "route" + (routes.size() + 1);
+                final String routeName = nextId("route");
 
                 final GPXRoute gpxRoute = new GPXRoute(myGPXLineItems.get(0).getGPXFile());
-                gpxRoute.setName("New " + routeName);
+                gpxRoute.setName("New route" + (routes.size() + 1));
 
                 if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
                     // assign height
@@ -925,10 +930,10 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
                 myGPXLineItems.get(0).getGPXFile().getGPXRoutes().add(gpxRoute);
 
-                execScript("var " + routeName + " = myMap.editTools.startPolyline();");
-//                execScript("updateMarkerColor(\"" + routeName + "\", \"blue\");");
-                execScript("makeEditable(\"" + routeName + "\");");
+                // TFE, 20261202: the new line is a track of GeoHelper - removed with the others (plan 3b)
+                execScript("startNewRoute(\"" + routeName + "\");");
 
+                shownTracks.add(routeName);
                 routes.put(routeName, gpxRoute);
 
                 // refresh fileWaypointsCount list without refreshing map...
@@ -1148,6 +1153,12 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             return;
         }
 
+        // TFE, 20261202: before forgetting the past - the routes are needed to stop editing them (plan 3b)
+        if (isLoaded) {
+            setVisible(false);
+            clearMarkersAndTracks();
+        }
+
         // forget the past...
         fileWaypoints.clear();
         selectedWaypoints.clear();
@@ -1159,8 +1170,6 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             System.err.println("Mama, we need task handling!");
             return;
         }
-        setVisible(false);
-        clearMarkersAndTracks();
         execScript("clearSearchResults();");
         execScript("stopRouting(false);");
         // for use with Leaflet.Draw
@@ -1260,8 +1269,12 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         int count = 0, i = 0;
         for (List<GPXWaypoint> gpxWaypoints : masterList) {
             final List<LatLonElev> waypointsToShow = new ArrayList<>();
+            // TFE, 20261202: the waypoints of the points of the line - same order (plan 3b)
+            final List<GPXWaypoint> gpxWaypointsToShow = new ArrayList<>();
             LatLonElev firstLatLong = null;
             LatLonElev lastLatLong = null;
+            GPXWaypoint firstGPXWaypoint = null;
+            GPXWaypoint lastGPXWaypoint = null;
 
             for (GPXWaypoint gpxWaypoint : gpxWaypoints) {
                 final LatLonElev latLong = new LatLonElev(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude());
@@ -1289,6 +1302,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                     i++;    
                     if (i * ratio >= count) {
                         waypointsToShow.add(latLong);
+                        gpxWaypointsToShow.add(gpxWaypoint);
                         // set counter for markers as initial marker name
                         if (gpxWaypoint.isGPXTrackWaypoint()) {
                             gpxWaypoint.setMarker(TRACKPOINT_MARKER + i);
@@ -1302,22 +1316,26 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
                     if (firstLatLong == null) {
                         firstLatLong = latLong;
+                        firstGPXWaypoint = gpxWaypoint;
                     }
                     lastLatLong = latLong;
+                    lastGPXWaypoint = gpxWaypoint;
                 }
             }
-            
+
             // only relevant for non file waypointsToShow
             if (!waypointsToShow.isEmpty()) {
                 // TFE, 20180402: always add first & last point to list
                 if (!waypointsToShow.contains(firstLatLong)) {
                     waypointsToShow.add(0, firstLatLong);
+                    gpxWaypointsToShow.add(0, firstGPXWaypoint);
                 }
                 if (!waypointsToShow.contains(lastLatLong)) {
                     waypointsToShow.add(lastLatLong);
+                    gpxWaypointsToShow.add(lastGPXWaypoint);
                 }
-                
-                showWaypointsOnMap(waypointsToShow, gpxWaypoints);
+
+                showWaypointsOnMap(waypointsToShow, gpxWaypoints, gpxWaypointsToShow);
                 bounds[4] = 1d;
             }
         }
@@ -1336,7 +1354,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
         return bounds;
     }
-    private void showWaypointsOnMap(final List<LatLonElev> waypoints, final List<GPXWaypoint> gpxWaypoints) {
+    private void showWaypointsOnMap(final List<LatLonElev> waypoints, final List<GPXWaypoint> gpxWaypoints, final List<GPXWaypoint> linePoints) {
         if (!waypoints.isEmpty()) {
 
             LatLonElev point = waypoints.get(0);
@@ -1356,11 +1374,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             if (gpxpoint.isGPXTrackWaypoint()) {
                 // show track
                 final GPXTrackSegment gpxTrackSegment = (GPXTrackSegment) gpxpoint.getParent();
-                final String track = addTrackAndCallback(waypoints, gpxTrackSegment.getParent().getName(), gpxTrackSegment.getParent().getLineStyle());
+                final String track = addTrack(nextId("track"), waypoints, gpxTrackSegment.getParent().getLineStyle(), gpxTrackSegment.getParent().getName());
+                shownLinePoints.put(track, linePoints);
                 trackSegments.put(track, gpxTrackSegment);
             } else if (gpxpoint.isGPXRouteWaypoint()) {
                 final GPXRoute gpxRoute = (GPXRoute) gpxpoint.getParent();
-                final String route = addTrackAndCallback(waypoints, gpxRoute.getName(), gpxRoute.getLineStyle());
+                final String route = addTrack(nextId("track"), waypoints, gpxRoute.getLineStyle(), gpxRoute.getName());
+                shownLinePoints.put(route, linePoints);
                 execScript("makeEditable(\"" + route + "\");");
                 routes.put(route, gpxRoute);
             }
@@ -1498,25 +1518,22 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                     layer = trackSegments.getKey(segment);
 
                     if (layer != null) {
-                        execScript("updateMarkerStyle(\"" + layer + "\", \"" + 
-                                linestyle.getColor().getJSColor() + "\", \"" + 
-                                String.valueOf(linestyle.getWidth()) + "\", \"" + 
-                                linestyle.getOpacity().toString() + "\", \"" + 
-                                linestyle.getLinecap().toString() + "\");");
+                        setTrackStyle(layer, linestyle);
                     }
                 }
             } else {
                 layer = routes.getKey((GPXRoute) lineItem);
 
                 if (layer != null) {
-                    execScript("updateMarkerStyle(\"" + layer + "\", \"" + 
-                            linestyle.getColor().getJSColor() + "\", \"" + 
-                            String.valueOf(linestyle.getWidth()) + "\", \"" + 
-                            linestyle.getOpacity().toString() + "\", \"" + 
-                            linestyle.getLinecap().toString() + "\");");
+                    setTrackStyle(layer, linestyle);
                 }
             }
         }
+    }
+
+    // TFE, 20261202: GeoHelper changes the style of the lines (plan 3b)
+    private void setTrackStyle(final String id, final LineStyle linestyle) {
+        setTrackStyle(id, linestyle.getColor().getJSColor(), linestyle.getWidth(), linestyle.getOpacity(), linestyle.getLinecap().toString());
     }
 
     public void clearSelectedGPXWaypoints() {
@@ -1827,7 +1844,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     }
     
     private String addCircleMarker(final LatLonElev position, final String title, final IMarker marker, final int zIndexOffset) {
-        final String varName = "circleMarker" + varNameSuffix++;
+        final String varName = nextId("circleMarker");
 
 //        execScript("var " + varName + " = L.marker([" + position.getLatitude() + ", " + position.getLongitude() + "], "
 //                + "{title: '" + title + "', icon: " + marker.getIconName() + ", zIndexOffset: " + zIndexOffset + "}).addTo(myMap);");
@@ -1838,20 +1855,33 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         return varName;
     }
 
-    private String addTrackAndCallback(final List<LatLonElev> waypoints, final String trackName, final LineStyle linestyle) {
-        final String layer = addTrack(
-                waypoints, 
-                linestyle.getColor().getJSColor(), 
-                String.valueOf(linestyle.getWidth()), 
-                linestyle.getOpacity().toString(), 
-                linestyle.getLinecap().toString(), 
-                false);
-        
-        // reduce number of calls to execScript()
-        execScript("addClickToLayer(\"" + layer + "\", 0.0, 0.0);" + "\n" + "addNameToLayer(\"" + layer + "\", \"" + StringEscapeUtils.escapeEcmaScript(trackName) + "\");");
-        return layer;
+    /**
+     * Next id for a marker, track or route - e.g. "track17".
+     *
+     * @param prefix start of the id
+     * @return the prefix with a number that wasn't used so far
+     */
+    private String nextId(final String prefix) {
+        return prefix + idCounter++;
     }
-    
+
+    /**
+     * Draws a line via GeoHelper - one track with one line.
+     *
+     * @param id id of the track
+     * @param positions points of the line
+     * @param linestyle colour, width, opacity and line cap
+     * @param tooltip shown while the mouse is over the line - the name of the track or route
+     * @return the id
+     */
+    private String addTrack(final String id, final List<LatLonElev> positions, final LineStyle linestyle, final String tooltip) {
+        final List<LatLon> points = positions.stream().map((t) -> new LatLon(t.getLatitude(), t.getLongitude())).toList();
+        showTrack(id, List.of(new TrackLine(points, linestyle.getColor().getJSColor(), linestyle.getWidth(), linestyle.getOpacity(),
+                linestyle.getLinecap().toString(), tooltip)));
+        shownTracks.add(id);
+        return id;
+    }
+
     private void updateGPXWaypointMarker(
             final String layer,
             final GPXWaypoint gpxWaypoint, 
@@ -1894,7 +1924,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
      * @return variable name of the created marker
      */
     private String addMarker(final LatLonElev position, final String title, final IMarker marker, final int zIndexOffset) {
-        final String varName = String.format(Locale.US, "marker%d", mapVarNameSuffix++);
+        final String varName = nextId("marker");
 
         final String cmdString =
                 String.format(Locale.US, "var %s = L.marker([%f, %f], {title: '%s', icon: %s, zIndexOffset: %d}).addTo(myMap);",
@@ -1950,49 +1980,19 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     }
 
     /**
-     * Draws a track path along the specified positions.
-     *
-     * @param positions list of track positions
-     * @param color color of track
-     * @param weight weight of track (width in pixels)
-     * @param opacity opacity of track
-     * @param linecap linecap to be used for track
-     * @param fitBounds should map.fitBounds be called after adding track
-     * @return variable name of the created track
-     */
-    private String addTrack(
-            final List<LatLonElev> positions,
-            final String color,
-            final String weight,
-            final String opacity,
-            final String linecap,
-            final boolean fitBounds) {
-        final String varName = String.format(Locale.US, "track%d", mapVarNameSuffix++);
-
-        // TFE, 20261202: full precision - the circle of a selected point is found in the line by its exact position when
-        // it is dragged (plan 3b, task 1); %f rounded to 6 digits
-        final String jsPositions = positions.stream().map((t) -> {
-            return "    [" + Double.toString(t.getLatitude()) + ", " + Double.toString(t.getLongitude()) + "]";
-        }).collect( Collectors.joining( ", \n" ) );
-
-        String cmdString =
-                String.format(Locale.US, "var %s = L.polyline([%s], {color: '%s', weight: %s, opacity: %s, lineCap: '%s'}).addTo(myMap);",
-                        varName, jsPositions, color, weight, opacity, linecap);
-        execScript(cmdString);
-
-        if (fitBounds) {
-            cmdString = String.format(Locale.US, "myMap.fitBounds(%s.getBounds());", varName);
-            execScript(cmdString);
-        }
-
-        return varName;
-    }
-
-    /**
-     * Remove all current markers and tracks from the displayed map.
+     * Remove all markers and lines shown by TrackMap from the map - other layers (e.g. a ruler measurement) stay.
      */
     private void clearMarkersAndTracks() {
-        final String cmdString = "for (i in myMap._layers) {\n    if (myMap._layers[i] instanceof L.Marker || myMap._layers[i] instanceof L.Path) {\n        myMap.removeLayer(myMap._layers[i]);\n   }\n}";
+        // TFE, 20261202: lines and routes are GeoHelper's tracks - editing of routes stopped first (plan 3b)
+        for (String track : shownTracks) {
+            execScript("makeUneditable(\"" + track + "\");");
+            removeTrack(track);
+        }
+        shownTracks.clear();
+        shownLinePoints.clear();
+
+        // markers still are global variables until they move to GeoHelper as well (plan 3b, task 6)
+        final String cmdString = "for (i in myMap._layers) {\n    if (myMap._layers[i] instanceof L.Marker || myMap._layers[i] instanceof L.CircleMarker) {\n        myMap.removeLayer(myMap._layers[i]);\n   }\n}";
         execScript(cmdString);
     }
 

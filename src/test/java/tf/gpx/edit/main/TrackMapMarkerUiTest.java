@@ -30,7 +30,19 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeoutException;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import javafx.event.Event;
+import javafx.geometry.Point2D;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.apache.commons.text.StringEscapeUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +60,11 @@ import static tf.gpx.edit.main.MapTestSupport.loadGpx;
 import static tf.gpx.edit.main.MapTestSupport.polylines;
 import static tf.gpx.edit.main.MapTestSupport.show;
 import static tf.gpx.edit.main.MapTestSupport.waitFor;
+import tf.geo.map.LeafletMapView;
+import tf.gpx.edit.extension.GarminColor;
+import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.viewer.TrackMap;
 
@@ -92,6 +108,193 @@ public class TrackMapMarkerUiTest {
         }
         gpx.append("    </trkseg>\n  </trk>\n</gpx>\n");
         return gpx.toString();
+    }
+
+    // name of track 1 - with characters that break scripts if they aren't escaped
+    private static final String TRACK_NAME = "T1 O'Brien \"x\" \\ </script>";
+
+    // a file waypoint, route R with 5 points south, track 1 with two segments (lon 11.00 and 11.01)
+    private static String itemsGpx() {
+        final StringBuilder gpx = new StringBuilder("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <wpt lat="47.005" lon="10.995"><name>W1</name></wpt>
+                  <rte><name>R</name>
+                """);
+        for (int i = 0; i < 5; i++) {
+            gpx.append(String.format(Locale.US, "      <rtept lat=\"%.6f\" lon=\"%.6f\"/>%n", 46.99, 11.0 + i * 0.005));
+        }
+        gpx.append("  </rte>\n  <trk><name>").append(TRACK_NAME.replace("<", "&lt;").replace(">", "&gt;")).append("</name>\n    <trkseg>\n");
+        for (int s = 0; s < 2; s++) {
+            for (int i = 0; i < 10; i++) {
+                gpx.append(String.format(Locale.US, "      <trkpt lat=\"%.6f\" lon=\"%.6f\"/>%n", 47.0 + i * 0.001, 11.0 + s * 0.01));
+            }
+            gpx.append(s == 0 ? "    </trkseg>\n    <trkseg>\n" : "    </trkseg>\n  </trk>\n</gpx>\n");
+        }
+        return gpx.toString();
+    }
+
+    // JavaScript: ids of GeoHelper's tracks whose first line has this tooltip
+    private static String trackIds(final String tooltip) {
+        return "Object.keys(geoTracks).filter(function(id) { var l = geoTrackLines(id); return l.length > 0 && l[0].getTooltip()"
+                + " && l[0].getTooltip().getContent() === '" + StringEscapeUtils.escapeEcmaScript(tooltip) + "'; })";
+    }
+
+    // JavaScript: number of GeoHelper's tracks with an editable line
+    private static final String EDITABLE_TRACKS = "Object.keys(geoTracks).filter(function(id) { return geoTrackLines(id).some("
+            + "function(l) { return l.editEnabled && l.editEnabled(); }); }).length";
+
+    private static void setStyle(final GPXTrack track, final GarminColor color, final double width, final double opacity,
+            final LineStyle.Linecap linecap) {
+        track.getLineStyle().setColor(color);
+        track.getLineStyle().setWidth(width);
+        track.getLineStyle().setOpacity(opacity);
+        track.getLineStyle().setLinecap(linecap);
+    }
+
+    // style of all lines of the tracks with this tooltip, e.g. "Red 5 0.5 square|Red 5 0.5 square"
+    private static String styles(final String tooltip) {
+        return jsString(trackIds(tooltip) + ".map(function(id) { var o = geoTrackLines(id)[0].options;"
+                + " return o.color + ' ' + o.weight + ' ' + o.opacity + ' ' + o.lineCap; }).join('|')");
+    }
+
+    /**
+     * A track's lines have its line style and its name as tooltip - one GeoHelper track per segment.
+     */
+    @Test
+    public void trackLineStyleAndTooltip(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        robot.interact(() -> setStyle(file.getGPXTracks().get(0), GarminColor.Red, 5, 0.5, LineStyle.Linecap.Square));
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+
+        final String style = GarminColor.Red.getJSColor() + " 5 0.5 square";
+        Assertions.assertEquals(style + "|" + style, styles(TRACK_NAME));
+    }
+
+    /**
+     * A changed line style is shown for all segments of the track.
+     */
+    @Test
+    public void lineStyleUpdated(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+
+        final GPXTrack track = file.getGPXTracks().get(0);
+        robot.interact(() -> {
+            setStyle(track, GarminColor.Blue, 7, 0.4, LineStyle.Linecap.Butt);
+            TrackMap.getInstance().updateLineStyle(track);
+        });
+        final String style = GarminColor.Blue.getJSColor() + " 7 0.4 butt";
+        Assertions.assertEquals(style + "|" + style, styles(TRACK_NAME));
+    }
+
+    /**
+     * Showing another item leaves no lines and no editing handles of the route behind; the route is editable again
+     * when the file is shown again.
+     */
+    @Test
+    public void noLeftoversAfterOtherItem(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final String route = jsString(trackIds("R") + "[0]");
+        Assertions.assertEquals(1, Integer.parseInt(jsString(EDITABLE_TRACKS)));
+
+        show(robot, controller, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
+        waitFor("one line on the map", () -> polylines() == 1);
+        Assertions.assertEquals(0, countLayers("l.editor"), "editing handles of the route");
+        Assertions.assertEquals("0", jsString("geoTrackLines('" + route + "').length"));
+
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        Assertions.assertEquals(1, Integer.parseInt(jsString(EDITABLE_TRACKS)));
+    }
+
+    /**
+     * Layers that TrackMap didn't draw (e.g. a ruler measurement) stay when another item is shown.
+     */
+    @Test
+    public void otherLayersSurviveNewItem(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        js("window.foreignLine = L.polyline([[47.0, 11.0], [47.01, 11.01]]).addTo(myMap);");
+        try {
+            show(robot, controller, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
+            waitFor("track line on the map", () -> Boolean.parseBoolean(jsString(trackIds(TRACK_NAME) + ".length === 1")));
+            Assertions.assertEquals("true", jsString("myMap.hasLayer(window.foreignLine)"));
+        } finally {
+            // the map page is the same for the following tests - they count lines
+            js("myMap.removeLayer(window.foreignLine);");
+        }
+    }
+
+    /**
+     * "Add Route" of the context menu starts a new editable line and adds a route to the file.
+     */
+    @Test
+    public void addRouteDrawsEditableLine(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+
+        final Point2D center = new Point2D(MapTestSupport.webView().getWidth() / 2, MapTestSupport.webView().getHeight() / 2);
+        robot.interact(() -> {
+            final Point2D scene = MapTestSupport.webView().localToScene(center);
+            final Point2D screen = MapTestSupport.webView().localToScreen(center);
+            Event.fireEvent(MapTestSupport.webView(), new MouseEvent(MouseEvent.MOUSE_PRESSED, scene.getX(), scene.getY(), screen.getX(),
+                    screen.getY(), MouseButton.SECONDARY, 1, false, false, false, false, false, false, true, false, false, false, null));
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        final ContextMenu menu = Window.getWindows().stream().filter(ContextMenu.class::isInstance).map(ContextMenu.class::cast)
+                .filter(ContextMenu::isShowing).findFirst().orElseThrow(() -> new AssertionError("no context menu"));
+        try {
+            final MenuItem addRoute = menu.getItems().stream().filter(item -> "Add Route".equals(item.getText())).findFirst()
+                    .orElseThrow(() -> new AssertionError("no Add Route"));
+            robot.interact(addRoute::fire);
+        } finally {
+            robot.interact(menu::hide);
+        }
+
+        Assertions.assertEquals(2, file.getGPXRoutes().size());
+        Assertions.assertEquals(2, Integer.parseInt(jsString(EDITABLE_TRACKS)), "route R and the new one");
+
+        // another item while the new route is still drawn without points: drawing stops without a failing script
+        final List<String> failures = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final Handler handler = new Handler() {
+            @Override
+            public void publish(final LogRecord record) {
+                if (record.getLevel().intValue() >= Level.SEVERE.intValue()) {
+                    failures.add(record.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        final Logger logger = Logger.getLogger(LeafletMapView.class.getName());
+        logger.addHandler(handler);
+        try {
+            show(robot, controller, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
+            waitFor("one line on the map", () -> polylines() == 1);
+        } finally {
+            logger.removeHandler(handler);
+        }
+        Assertions.assertEquals(List.of(), failures);
+        Assertions.assertEquals("false", jsString("!!myMap.editTools.drawing()"));
+        Assertions.assertEquals(0, countLayers("l.editor"), "editing handles of the new route");
     }
 
     // drags the circle of a selected track point as the user does: down on it, move the mouse, up

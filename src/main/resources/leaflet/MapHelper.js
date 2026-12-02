@@ -92,18 +92,6 @@ function getMapBounds() {
 function updateMarkerIcon(layer, icon) {
     window[layer].setIcon(window[icon]);
 }
-function updateMarkerStyle(layer, color, weight, opacity, linecap) {
-    window[layer].setStyle({
-        color: color,
-        weight: weight,
-        opacity: opacity,
-        lineCap: linecap
-    });
-
-    // TODO: repaint doesn't get trigered!!!
-    window[layer].remove(myMap);
-    window[layer].addTo(myMap);
-}
 function highlightMarker(layer) {
     window[layer].valueOf()._icon.style.backgroundColor = 'red';
 }
@@ -127,21 +115,6 @@ function addClickToLayer(layer, lat, lng) {
     marker.on('click', function(e) {
         jscallback.selectMarker(layer, lat, lng, e.originalEvent.shiftKey); 
     });
-}
-
-/*
- * add name to layer for tooltip
- */
-function addNameToLayer(layer, name) {
-    var polyline = window[layer];
-    
-    if (polyline instanceof L.Polyline) {
-        //jscallback.log('addNameToLayer: ' + layer + ", " + name);
-        polyline.options.interactive = true;
-         
-        polyline.bindTooltip(name, {sticky: true});
-        setTitle(layer, name);
-    }
 }
 
 /*
@@ -208,7 +181,8 @@ function trackCursor(line, markerLine, marker, e) {
 function makeDraggable(layer, lat, lng, line) {
 //    jscallback.log('makeDraggable: ' + layer + ", " + lat + ", " + lng + ", " + line + ".");
     var marker = window[layer];
-    var markerLine = window[line];
+    // TFE, 20261202: lines are tracks of GeoHelper (plan 3b)
+    var markerLine = geoTrackLines(line)[0];
     
     // TFE, 20210801: circlemarker can't be dragged that way...
     // https://stackoverflow.com/a/43417693

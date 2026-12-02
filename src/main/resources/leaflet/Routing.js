@@ -38,7 +38,8 @@ function initRouting(key) {
         
 function startRouting(layer, routingprofile) {
     //jscallback.log("startRouting: " + layer + ", " + routingprofile);
-    var polyline = window[layer];
+    // TFE, 20261202: routes are tracks of GeoHelper (plan 3b)
+    var polyline = geoTrackLines(layer)[0];
 
     if (polyline instanceof L.Polyline) {
         if (typeof routingControl !== 'undefined') {

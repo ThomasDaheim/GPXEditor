@@ -652,9 +652,12 @@ jar {
 sourceSets {
     main {
         resources {
-            // only use minified files
+            // only use minified files - except GPXEditor's own map scripts changed in plan 3b: loaded as they are, no
+            // measurable difference in load time (8.7 ms against 9.7 ms for all three, 02.12.2026)
+            def unminified = ['leaflet/MapHelper.js', 'leaflet/EditRoutes.js', 'leaflet/Routing.js']
             exclude {
-                FileTreeElement elem -> ((elem.name.contains('.js') || elem.name.contains('.css')) && !elem.name.contains('.min.'))
+                FileTreeElement elem -> ((elem.name.contains('.js') || elem.name.contains('.css')) && !elem.name.contains('.min.')
+                        && !unminified.contains(elem.relativePath.pathString))
             }
         }
     }

@@ -160,7 +160,8 @@ myMap.on('editable:drawing:click', updateTooltip);
  * Enable editing on marker and add callbacks for editing ends
  */
 function makeEditable(layer) {
-    var polyline = window[layer];
+    // TFE, 20261202: routes are tracks of GeoHelper (plan 3b)
+    var polyline = geoTrackLines(layer)[0];
     polyline.enableEdit();
     
     polyline.on('editable:drawing:end', function(e) {
@@ -202,5 +203,27 @@ function makeEditable(layer) {
     polyline.on('mouseout', function(e) {
         var latlng = e.latlng;
         jscallback.deregisterRoute(layer, latlng.lat, latlng.lng);
+    });
+}
+
+/*
+ * TFE, 20261202: a new route drawn by the user - a track of GeoHelper with this id (plan 3b)
+ */
+function startNewRoute(layer) {
+    geoRegisterTrack(layer, myMap.editTools.startPolyline());
+    makeEditable(layer);
+}
+
+/*
+ * TFE, 20261202: stop editing before the route is removed - otherwise its vertex markers stay on the map (plan 3b)
+ * A new route that is still drawn ends its drawing as well: nothing is reported back - its points are known already
+ * from 'editable:vertex:new', and a route without points can't be reported.
+ */
+function makeUneditable(layer) {
+    geoTrackLines(layer).forEach(function(polyline) {
+        if (polyline.editEnabled && polyline.editEnabled()) {
+            polyline.off('editable:drawing:end');
+            polyline.disableEdit();
+        }
     });
 }
