@@ -1969,8 +1969,10 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             final boolean fitBounds) {
         final String varName = String.format(Locale.US, "track%d", mapVarNameSuffix++);
 
+        // TFE, 20261202: full precision - the circle of a selected point is found in the line by its exact position when
+        // it is dragged (plan 3b, task 1); %f rounded to 6 digits
         final String jsPositions = positions.stream().map((t) -> {
-            return String.format(Locale.US, "    [%f, %f]", t.getLatitude(), t.getLongitude());
+            return "    [" + Double.toString(t.getLatitude()) + ", " + Double.toString(t.getLongitude()) + "]";
         }).collect( Collectors.joining( ", \n" ) );
 
         String cmdString =

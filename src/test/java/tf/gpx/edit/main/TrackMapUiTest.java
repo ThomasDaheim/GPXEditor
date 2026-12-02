@@ -26,13 +26,9 @@
 package tf.gpx.edit.main;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import javafx.event.Event;
@@ -40,7 +36,6 @@ import javafx.geometry.Point2D;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
-import javafx.scene.control.TreeTableView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.web.WebView;
@@ -56,9 +51,18 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
+import static tf.gpx.edit.main.MapTestSupport.countLayers;
+import static tf.gpx.edit.main.MapTestSupport.fx;
+import static tf.gpx.edit.main.MapTestSupport.js;
+import static tf.gpx.edit.main.MapTestSupport.jsInt;
+import static tf.gpx.edit.main.MapTestSupport.jsString;
+import static tf.gpx.edit.main.MapTestSupport.loadGpx;
+import static tf.gpx.edit.main.MapTestSupport.polylines;
+import static tf.gpx.edit.main.MapTestSupport.show;
+import static tf.gpx.edit.main.MapTestSupport.waitFor;
+import static tf.gpx.edit.main.MapTestSupport.webView;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
-import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.leafletmap.MapLayer;
 import tf.gpx.edit.leafletmap.MapLayerUsage;
@@ -125,62 +129,8 @@ public class TrackMapUiTest {
         return String.format(Locale.US, "      <%s lat=\"%.6f\" lon=\"%.6f\"/>%n", tag, lat, lon);
     }
 
-    private static WebView webView() {
-        return TrackMap.getInstance().getWebView();
-    }
-
-    // runs on the JavaFX thread and waits for the result - not to be called on the JavaFX thread
-    private static <T> T fx(final java.util.concurrent.Callable<T> call) {
-        try {
-            return WaitForAsyncUtils.asyncFx(call).get(10, TimeUnit.SECONDS);
-        } catch (InterruptedException | ExecutionException | TimeoutException ex) {
-            throw new AssertionError(ex);
-        }
-    }
-
-    // runs a script in the page of the map on the JavaFX thread
-    private static Object js(final String script) {
-        return fx(() -> webView().getEngine().executeScript(script));
-    }
-
-    private static int jsInt(final String script) {
-        return ((Number) js(script)).intValue();
-    }
-
-    private static String jsString(final String script) {
-        return String.valueOf(js(script));
-    }
-
-    private static int countLayers(final String condition) {
-        return jsInt("(function() { var n = 0; myMap.eachLayer(function(l) { if (" + condition + ") { n++; } }); return n; })()");
-    }
-
-    private static int polylines() {
-        return countLayers("l instanceof L.Polyline && !(l instanceof L.Polygon)");
-    }
-
     private GPXFile loadTestFile(final FxRobot robot, final GPXEditor controller) throws IOException {
-        final Path gpx = folder.resolve("trackmap-test.gpx");
-        Files.writeString(gpx, testGpx());
-        robot.interact(() -> controller.parseAndAddFiles(List.of(gpx.toFile())));
-        WaitForAsyncUtils.waitForFxEvents();
-        final TreeTableView<GPXMeasurable> fileList = robot.lookup("#gpxFileListXML").query();
-        return (GPXFile) fileList.getRoot().getChildren().get(0).getValue();
-    }
-
-    private static void show(final FxRobot robot, final GPXEditor controller, final GPXMeasurable item) {
-        robot.interact(() -> controller.showGPXWaypoints(new ArrayList<>(List.of(item)), true, true));
-        // TrackMap draws in a runLater
-        WaitForAsyncUtils.waitForFxEvents();
-        WaitForAsyncUtils.waitForFxEvents();
-    }
-
-    private static void waitFor(final String what, final java.util.concurrent.Callable<Boolean> condition) {
-        try {
-            WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, condition);
-        } catch (TimeoutException ex) {
-            Assertions.fail("timeout waiting for " + what);
-        }
+        return loadGpx(robot, controller, folder, "trackmap-test.gpx", testGpx());
     }
 
     /**
