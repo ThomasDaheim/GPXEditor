@@ -52,6 +52,12 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | K10 | 30.11.2026 | Charakterisierungstests für `TrackMap` vor dem Umbau (Layer, Overlays je Basis-Layer, Controls, Track/Route/Wegpunkte, Ausdünnung, Auswahl, Ctrl-Rechteck, Marker ziehen, Kartenausschnitt, geladene Skripte, Kontextmenü); Bilder, Heatmap, Playback, Routing und Suche nur „Skript geladen“. |
 | K11 | 30.11.2026 | Tests ohne Netz auch für Kacheln: Systemproperty `tf.geo.map.offlineTiles` (GeoHelper) ersetzt die Kachel-URL durch eine leere Kachel; gesetzt in den Testtasks aller drei Repos, nicht in `onlineTest` (GPXEditor) und `wikiScreenshots` (GeoTagger). |
 | K12 (F10) | 30.11.2026 | Layer-Gruppen (Plan 3c): Leaflet.Control.Layers.Tree als Ressource in GeoHelper (Teil des Quellcodes wie alle Erweiterungen, kein Nachladen), aktiv sobald ein Layer eine Gruppe hat; Gruppenfeld in GeoHelpers `MapLayer` und GPXEditors `MapLayer` (Präferenz-String, Spalte „Group“); die Gruppen stehen im Katalog – damit bekommt auch GeoTagger den Baum. `setCurrentBaselayer` in `LayerControl.js` wählt nach Namen statt nach Index. Erweiterungen, die beide Apps nutzen, liegen in GeoHelper, nur von GPXEditor genutzte in GPXEditor. |
+| K13 | 02.12.2026 | Zoom-Control kommt in GeoHelper nach Layer-Control und Maßstab: in derselben Ecke liegen die Zoom-Knöpfe unter der Layer-Auswahl wie bisher in GPXEditor; in GeoTagger (Zoom oben links, Layer oben rechts) ändert sich nichts. |
+| K14 | 02.12.2026 | `zIndex` steht im Layer-Code, wirkt aber nicht: Leaflets Layer-Control nummeriert alle Layer selbst (`autoZIndex`) in der Reihenfolge der Auswahl – Overlays liegen über den Basis-Layern in Listenreihenfolge, wie bisher (Bahnlinien als letzter Eintrag oben). Kein `autoZIndex: false`, weil eigene Overlays ohne zIndex dann mit dem Basis-Layer gleichauf lägen. |
+| K15 | 02.12.2026 | GPXEditor übernimmt GeoHelpers „in der Welt bleiben“ (`worldCopyJump`, Rücksprung nach −180…180 beim weiten Herauszoomen/Schieben) – wie GeoTagger. Folge: über den 180. Längengrad hinaus schieben springt zurück. Ob das abschaltbar wird, entscheidet der Nutzer. |
+| K16 | 02.12.2026 | Ctrl + linke Maustaste gehört auf der ganzen Karte der Rechteckauswahl (GeoHelper) – auch über Leaflet-Controls; kein GPXEditor-Skript nutzt Ctrl-Klicks. |
+| K17 | 02.12.2026 | Startzeit-Messung ohne IP-Standortabfrage (`-mapCenter`): die Abfrage läuft synchron vor dem Fenster und misst sonst Netz und Rate-Limit mit; Vergleich alt/neu auf demselben Rechnerstand, warm gegen warm. |
+
 Noch offen (bis zu den jeweiligen Plänen): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format), F9 Undo-Umfang
 (Vorschlag: alle Aktionen ohne Undo inkl. Merge Files, ohne Schließen; ein Schritt je betroffener Datei), F11 LocusMap (Beispieldateien, Attributliste),
 F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Seite „Installation“, Online-Hilfe über
@@ -64,9 +70,13 @@ F12 Wiki (Bilder im Wiki-Repo, Backslash-Seite → „File-tree“, Sidebar, Sei
 | [1 Fundament](../plans/2026-11-29-plan-1-fundament.md) | Einstellungen auf `NodePreferencesStore`/`ITypedPreference` mit eigenem Test-Knoten, Netztests getaggt, kein doppelter Testlauf, UI-Test-Gerüst | erledigt 29.11.2026 (6c44e68..c754fbb, inkl. Fix Preferences-Import), manuell geprüft |
 | [2a Höhe zentral](../plans/2026-11-29-plan-2a-hoehe-zentral.md) | SRTM, openrouteservice und ihre Kombination aus GeoHelper 1.1 (auch für GeoTagger), Download/Rescan, openelevation-Bug, „nur fehlende Höhen“ | erledigt 29.11.2026 (GeoHelper ..8372c66, GeoTagger ..a264870, GPXEditor ..e5d0dd7), manuell geprüft; dabei behoben: abgeleitete Werte (Slope, ±dH, Min/Max-Höhe) nach Höhen-/Positionsänderung, „Show SRTM data“ ohne Fenster, Höhenprofil nach dem Zuweisen (alle älter als Plan 2a) |
 | [2b Mapbox & ExifTool](../plans/2026-11-29-plan-2b-mapbox-exiftool.md) | „What is here?“ über GeoHelpers Reverse-Geocoder (Mapbox/GeoNames, `PlaceDetails` mit Adresse/Postleitzahl/District), Dienstauswahl nach GeoHelper, `ExifToolLocator` nach ExifToolHelper 1.1, MakeImageJSON auf ExifToolHelper | erledigt 30.11.2026 (GeoHelper ..ccdba9d, ExifToolHelper ..7461f4a, GeoTagger ..4ce1520, GPXEditor ..ed970c8 + Review-Fix ExifTool-Pfad mit Anführungszeichen), Entscheidungen M1–M6; manuell geprüft – MakeImageJSON prüft der Nutzer einmal am Ende der Runde |
-| [3a Karte: Basis](../plans/2026-11-30-plan-3a-karte-basis.md) | Charakterisierungstests, Startzeit-Messung, GeoHelper erweiterbar (Hook, Callback, Overlays, `MapFeature`, Katalog, Kacheln ohne Netz), `TrackMap` erbt von GeoHelpers `LeafletMapView`, NPE beim Schließen | geschrieben 30.11.2026, geprüft 02.12.2026 (Koordinatenkasten zuoberst links, K6), in Umsetzung |
+| [3a Karte: Basis](../plans/2026-11-30-plan-3a-karte-basis.md) | Charakterisierungstests, Startzeit-Messung, GeoHelper erweiterbar (Hook, Callback, Overlays, `MapFeature`, Katalog, Kacheln ohne Netz), `TrackMap` erbt von GeoHelpers `LeafletMapView`, NPE beim Schließen | geschrieben 30.11.2026, geprüft 02.12.2026 (Koordinatenkasten zuoberst links, K6), umgesetzt 02.12.2026 (K13–K17), wartet auf manuelle Prüfung |
 | 3b Karte: Marker & Tracks | Skizze: GeoHelper zeigt Marker mit eigenen PNG-Icons und Tooltip, Tracklinien mit Linienstil (Farbe, Breite, Deckkraft, Linecap), klickbar/editierbar über IDs; `TrackMap` stellt von globalen JS-Variablen (`marker17`, `track3`) auf IDs um; `addPNGIcon` & Co. aus `TrackMap` entfallen | nach 3a |
 | 3c Karte: Layer-Gruppen | Skizze siehe K12 | nach 3b |
+
+Ergebnis Plan 3a (02.12.2026, GeoHelper ..e0013a3, GeoTagger ..8bb5be2, GPXEditor ..e5ec4ec): Startzeit gemessen mit
+`tools/measure-startup.ps1` (je 5 Starts, Kacheln aus dem Netz, fester Kartenmittelpunkt) – warm verglichen „window“
+4628 ms statt 4781 ms (−3 %), „map“ 5402 ms statt 5747 ms (−6 %); Ziel K2 erfüllt.
 | 4 Bugs & Invertieren | Zufallsfunde (Cluster-Werte vertauscht, „nur fehlende Höhen“ verdreht, doppelte Breite), Zeiten beim Invertieren | offen |
 | 5 Undo vervollständigen | | offen |
 | 6 LocusMap-Attribute | | offen |
@@ -105,6 +115,14 @@ Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinat
   beim Schließen (Fund des Nutzers 29.11.2026). Behoben 29.11.2026: eine neue Kartenseite bekommt ihre Skripte wieder,
   die JavaFX-Teile (Panes, Maus-Handler, Kontextmenü, Laden der Kommandozeilen-Dateien) laufen nur einmal, Charts- und
   Heatmap-Pane werden wieder eingehängt (`MapReinitializeUiTest`). Die UI-Tests starten GPXEditor weiterhin einmal pro
-  Test-JVM.
+  Test-JVM. Die NPE beim Schließen vor dem Laden der Karte ist seit Plan 3a behoben (K8, `MapLayerState`).
+- Fund aus Plan 3a (02.12.2026): GPXEditor lädt `LayerControl.min.js`, das älter ist als `LayerControl.js` – sein
+  `baselayerchange` merkt sich nur den Basis-Layer. Overlays bleiben beim Wechsel des Basis-Layers auf der Karte und
+  werden nur je Basis-Layer gespeichert, nicht umgeschaltet (seit wann, ist offen). Die Charakterisierung hält das
+  heutige Verhalten fest (`TrackMapUiTest.overlaysPerBaselayerRoundTrip`); ob `.min.js` neu erzeugt wird, entscheidet
+  der Nutzer.
+- Offene Minors aus dem Review von Plan 3a: Fehler beim Aufbau der Seite (fehlende Ressource) lassen die Karte still
+  „nicht bereit“; ein zweites `displayMap` während des ersten Ladens meldet SEVERE, obwohl die neue Seite lädt;
+  `TrackMap.isLoaded` wird bei einer neuen Seite nicht zurückgesetzt (älter als 3a).
 - Tests: 44 Testklassen ohne UI-Tests; jede Klasse läuft in `gradlew test` doppelt (einzeln und über die Suite
   `NonUITests`); sieben Klassen gehen ins Netz; mehrere schreiben in die echten Einstellungen.
