@@ -339,11 +339,10 @@ public class TrackMapUiTest {
         show(robot, controller, file);
         waitFor("lines on the map", () -> polylines() == 4);
 
-        // some properties of window can't be read (e.g. localStorage of a page in a jar)
-        final String marker = jsString("Object.keys(window).filter(function(k) { try { var m = window[k];"
-                + " return m instanceof L.Marker && myMap.hasLayer(m) && m.getLatLng().lat === 47.005 && m.getLatLng().lng === 10.995;"
-                + " } catch (e) { return false; } })[0]");
-        js("jscallback.moveMarker('" + marker + "', 47.005, 10.995, 47.5, 11.5);");
+        // TFE, 20261202: markers are GeoHelper's - found in geoMarkers, the drag reported as GeoHelper does (plan 3b, point 9)
+        final String marker = jsString("Object.keys(geoMarkers).filter(function(k) { var m = geoMarkers[k];"
+                + " return m instanceof L.Marker && myMap.hasLayer(m) && m.getLatLng().lat === 47.005 && m.getLatLng().lng === 10.995; })[0]");
+        js("jscallback.markerMoved('" + marker + "', 47.5, 11.5);");
         WaitForAsyncUtils.waitForFxEvents();
 
         final GPXWaypoint waypoint = file.getGPXWaypoints().get(0);
@@ -371,7 +370,7 @@ public class TrackMapUiTest {
         UiTestSupport.waitUntilStarted(manager);
         for (String name : List.of("initRouting", "playbackGeoJSON", "addAndShowPictureIcons", "setSunrise", "toggleTimezonesButton",
                 "centerButton", "searchControl", "setChartsPaneButtonState", "setHeatMapButtonState", "makeEditable",
-                "getLatLngForRect", "getKnownOverlayNames", "CustomIcon24")) {
+                "getLatLngForRect", "getKnownOverlayNames", "geoIcon")) {
             Assertions.assertNotEquals("undefined", jsString("typeof " + name), name);
         }
     }

@@ -44,6 +44,7 @@ import java.util.EnumSet;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.IllegalFormatException;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -103,12 +104,15 @@ import tf.geo.LatLon;
 import tf.geo.map.LeafletMapView;
 import tf.geo.map.MapConfig;
 import tf.geo.map.MapFeature;
+import tf.geo.map.CircleIcon;
+import tf.geo.map.LinePoint;
+import tf.geo.map.MapIcon;
 import tf.geo.map.MapListener;
+import tf.geo.map.MapMarker;
+import tf.geo.map.MarkerColor;
 import tf.geo.map.TrackLine;
 import tf.geo.map.ZoomControl;
-import tf.gpx.edit.leafletmap.ColorMarker;
 import tf.gpx.edit.leafletmap.IGeoCoordinate;
-import tf.gpx.edit.leafletmap.IMarker;
 import tf.gpx.edit.leafletmap.MapLayer;
 import tf.gpx.edit.leafletmap.MapLayerState;
 import tf.gpx.edit.leafletmap.MapLayerUsage;
@@ -278,11 +282,6 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         }
     }
     
-    private enum MarkerType {
-        MARKER,
-        CIRCLEMARKER
-    }
-    
     // TFE; 20220309: store stuff in properties instead of userdata for context menu
     private enum KnowProperties {
         LATLON,
@@ -313,6 +312,11 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     // the line in their order (plan 3b)
     private final Set<String> shownTracks = new LinkedHashSet<>();
     private final Map<String, List<GPXWaypoint>> shownLinePoints = new HashMap<>();
+    // TFE, 20261202: all markers wanted on the map by id - sent to GeoHelper with flushMarkers() at the end of each
+    // action, only the changes go to the page (plan 3b)
+    private final LinkedHashMap<String, MapMarker> mapMarkers = new LinkedHashMap<>();
+    // TFE, 20191125: a selected track or route point is a small yellow circle with red border
+    private static final CircleIcon SELECTED_POINT_ICON = new CircleIcon(4, "red", "yellow", 1, 1.0);
 
     private GPXEditor myGPXEditor;
 
@@ -348,6 +352,29 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
         // TFE, 20261202: ctrl + drag is drawn by GeoHelper - rectangles below 3 pixels are clicks (plan 3a, K7)
         setMapListener(new MapListener() {
+            // TFE, 20261202: clicking, dragging and hovering markers come from GeoHelper (plan 3b)
+            @Override
+            public void markerClicked(final String id, final boolean shiftDown) {
+                final MapMarker marker = mapMarkers.get(id);
+                if (marker != null) {
+                    selectGPXWaypointFromMarker(id, new LatLonElev(marker.position().latitude(), marker.position().longitude()), shiftDown);
+                }
+            }
+
+            @Override
+            public void markerMoved(final String id, final LatLon position) {
+                moveGPXWaypoint(id, new LatLonElev(position.latitude(), position.longitude()));
+            }
+
+            @Override
+            public void markerHovered(final String id, final LatLon position, final boolean entered) {
+                if (entered) {
+                    setCurrentWaypoint(id, position.latitude(), position.longitude());
+                } else {
+                    removeCurrentWaypoint();
+                }
+            }
+
             @Override
             public void areaSelected(final LatLon southWest, final LatLon northEast, final boolean shiftDown) {
                 selectGPXWaypointsInBoundingBox("",
@@ -469,9 +496,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             Platform.runLater(() -> {
                 // TFE, 20261202: mouse and center coordinates come from GeoHelper (MapFeature.COORDINATES, plan 3a, K6)
 
-                // https://gist.github.com/clhenrick/6791bb9040a174cd93573f85028e97af
-                // https://github.com/hiasinho/Leaflet.vector-markers
-                addScriptFromPath(LEAFLET_PATH + "/TrackMarker" + MIN_EXT + ".js");
+                // TFE, 20261202: icons of markers are GeoHelper's PngIcons - TrackMarker.js isn't needed anymore (plan 3b)
 
     //            // https://github.com/Leaflet/Leaflet.Editable
                 addScriptFromPath(LEAFLET_PATH + "/editable/Leaflet.Editable.min.js");
@@ -643,7 +668,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                     }
                 }
 
-                // now we have loaded TrackMarker.js...
+                // the icons used by name in our scripts - again for each new map page
                 MarkerManager.getInstance().loadSpecialIcons();
 
                 // now we can set the search icon to use
@@ -880,13 +905,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                     }
 
                     final String waypoint = addMarkerAndCallback(
-                                    newGPXWaypoint, 
-                                    "", 
-                                    MarkerManager.getInstance().getMarkerForWaypoint(newGPXWaypoint), 
-                                    MarkerType.MARKER,
-                                    0, 
+                                    newGPXWaypoint,
+                                    "",
+                                    MarkerManager.pngIcon(MarkerManager.getInstance().getMarkerForWaypoint(newGPXWaypoint), MarkerManager.DEFAULT_ICON_SIZE),
+                                    0,
                                     true);
                     fileWaypoints.put(waypoint, newGPXWaypoint);
+                    flushMarkers();
 
                     myGPXEditor.insertWaypointsAtPosition(myGPXLineItems.get(0).getGPXFile(), Arrays.asList(newGPXWaypoint), GPXEditor.RelativePosition.BELOW);
 
@@ -1238,6 +1263,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             // TFE, 20200206: in case we have only file waypointsToShow we need to include them in calculation of bounds - e.g. for new, empty tracksegment
             // TFE, 20221105: if we click on a file we want to see the whole thing and not only the waypoints from trackes & routes
             final double[] bounds = showWaypoints(masterList, waypointCount, alwayShowFileWaypoints && !(fileWaypointCount == waypointCount) && !fileIsShown);
+            flushMarkers();
 
             // TFE, 20190822: setMapBounds fails for no waypointsToShow...
             if (bounds[4] > 0d && waypointCount > 0) {
@@ -1288,11 +1314,10 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                     // TFE, 20180520 - with their correct marker!
                     // and description - if any
                     final String waypoint = addMarkerAndCallback(
-                            gpxWaypoint, 
-                            gpxWaypoint.getTooltip(), 
-                            MarkerManager.getInstance().getMarkerForWaypoint(gpxWaypoint), 
-                            MarkerType.MARKER,
-                            0, 
+                            gpxWaypoint,
+                            gpxWaypoint.getTooltip(),
+                            MarkerManager.pngIcon(MarkerManager.getInstance().getMarkerForWaypoint(gpxWaypoint), MarkerManager.DEFAULT_ICON_SIZE),
+                            0,
                             true);
                     fileWaypoints.put(waypoint, gpxWaypoint);
                     
@@ -1362,12 +1387,12 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             
             if (GPXEditorPreferences.SHOW_TRACK_SYMBOLS.getAsType()) {
                 // show start & end markers
-                String marker = addMarkerAndCallback(gpxpoint, "", ColorMarker.GREEN_MARKER, MarkerType.MARKER, 1000, false);
+                String marker = addMarkerAndCallback(gpxpoint, "", MarkerColor.GREEN, 1000, false);
                 markers.put(marker, gpxpoint);
 
                 point = waypoints.get(waypoints.size()-1);
                 gpxpoint = gpxWaypoints.get(gpxWaypoints.size()-1);
-                marker = addMarkerAndCallback(gpxpoint, "", ColorMarker.RED_MARKER, MarkerType.MARKER, 2000, false);
+                marker = addMarkerAndCallback(gpxpoint, "", MarkerColor.RED, 2000, false);
                 markers.put(marker, gpxpoint);
             }
             
@@ -1396,12 +1421,12 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 // redraw it
                 updateGPXWaypointMarker(
                         fileWaypoints.getKey(gpxWaypoint),
-                        gpxWaypoint, 
+                        gpxWaypoint,
                         gpxWaypoint.getTooltip(),
-                        MarkerManager.getInstance().getMarkerForWaypoint(gpxWaypoint), 
-                        MarkerType.MARKER);
+                        MarkerManager.pngIcon(MarkerManager.getInstance().getMarkerForWaypoint(gpxWaypoint), MarkerManager.DEFAULT_ICON_SIZE));
             }
         }
+        flushMarkers();
     }
 
     public void setSelectedGPXWaypoints(final List<GPXWaypoint> gpxWaypoints, final Boolean highlightIfHidden, final Boolean useLineMarker, final boolean panTo) {
@@ -1457,26 +1482,25 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             if (gpxWaypoint.isGPXFileWaypoint()) {
                 // updated current marker instead of adding new one on top of the old
                 waypoint = fileWaypoints.getKey(gpxWaypoint);
-                execScript("highlightMarker(\"" + waypoint + "\");");
+                // TFE, 20261202: GeoHelper highlights the marker (plan 3b)
+                setHighlighted(waypoint, true);
             } else if (trackWaypoints.containsValue(gpxWaypoint) || routeWaypoints.containsValue(gpxWaypoint) || highlightIfHidden) {
                 // only show selected waypoint if already shown
                 if (!useLineMarker) {
                     waypoint = addMarkerAndCallback(
-                            gpxWaypoint, 
-                            "", 
-                            MarkerManager.getInstance().getSpecialMarker(MarkerManager.SpecialMarker.TrackPointIcon),
-                            MarkerType.CIRCLEMARKER,
-                            0, 
+                            gpxWaypoint,
+                            "",
+                            SELECTED_POINT_ICON,
+                            0,
                             // TFE, 20190905: make draggable for track points
                             trackWaypoints.containsValue(gpxWaypoint));
                 } else {
                     // use the fancy marker
                     waypoint = addMarkerAndCallback(
-                            gpxWaypoint, 
-                            "", 
-                            MarkerManager.getInstance().getSpecialMarker(MarkerManager.SpecialMarker.TrackPointLineIcon),
-                            MarkerType.MARKER, 
-                            0, 
+                            gpxWaypoint,
+                            "",
+                            MarkerManager.pngIcon(MarkerManager.getInstance().getSpecialMarker(MarkerManager.SpecialMarker.TrackPointLineIcon), MarkerManager.LONG_ICON_SIZE),
+                            0,
                             false);
                 }
                 
@@ -1496,7 +1520,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             }
             selectedWaypoints.put(waypoint, gpxWaypoint);
         }
-        
+        flushMarkers();
+
         // TFE, 20210213: if only one waypoint selected, panTo it
         // TFE, 20250525: don't allways do that! let the caller decide about this behaviour
         if (selectedWaypoints.size() == 1 && panTo) {
@@ -1542,16 +1567,17 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         }
         
         clearSomeSelectedGPXWaypoints(selectedWaypoints);
+        flushMarkers();
     }
     private void clearSomeSelectedGPXWaypoints(final BidiMap<String, GPXWaypoint> waypoints) {
         for (String waypoint : waypoints.keySet()) {
             final GPXWaypoint gpxWaypoint = waypoints.get(waypoint);
             if (gpxWaypoint.isGPXFileWaypoint()) {
-                execScript("unlightMarker(\"" + waypoint + "\");");
+                setHighlighted(waypoint, false);
             } else {
                 // TFE, 20180409: only remove waypointsToShow that have actually been added
                 if (!waypoint.startsWith(NOT_SHOWN)) {
-                    removeMarker(waypoint);
+                    mapMarkers.remove(waypoint);
 
                     // TFE, 20190905: re-set marker name for waypoint
                     if (trackWaypoints.containsValue(gpxWaypoint)) {
@@ -1621,12 +1647,32 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         
         waypoint.setLatitude(newLatLong.getLatitude());
         waypoint.setLongitude(newLatLong.getLongitude());
-        
-        execScript("setTitle(\"" + marker + "\", \"" + StringEscapeUtils.escapeEcmaScript(LatLonHelper.LatLongToString(newLatLong)) + "\");");
+
+        // TFE, 20261202: marker, line and start / end markers follow the waypoint (plan 3b)
+        relocateMarker(marker, waypoint, waypoint.isGPXFileWaypoint() ? waypoint.getTooltip() : "");
+        redrawLineOf(waypoint);
+        if (markers.containsValue(waypoint)) {
+            relocateMarker(markers.getKey(waypoint), waypoint, "");
+        }
+        flushMarkers();
+
         //refresh fileWaypointsCount list without refreshing map...
         myGPXEditor.refresh();
     }
-    
+
+    // TFE, 20261202: the shown line with the waypoint as one of its points is sent again - with the new position (plan 3b)
+    private void redrawLineOf(final GPXWaypoint gpxWaypoint) {
+        final LinePoint linePoint = linePoint(gpxWaypoint);
+        if (linePoint == null || !trackSegments.containsKey(linePoint.trackId())) {
+            // only track points can be dragged
+            return;
+        }
+        final GPXTrack gpxTrack = trackSegments.get(linePoint.trackId()).getParent();
+        final List<LatLonElev> positions = shownLinePoints.get(linePoint.trackId()).stream().
+                map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList();
+        addTrack(linePoint.trackId(), positions, gpxTrack.getLineStyle(), gpxTrack.getName());
+    }
+
     public void updateGPXRoute(final String marker, final List<LatLonElev> latlongs) {
         final GPXRoute gpxRoute = routes.get(marker);
         assert gpxRoute != null;
@@ -1645,13 +1691,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             // remove old start / end markers
             GPXWaypoint gpxWaypoint = oldGPXWaypoints.get(0);
             String gpxMarker = markers.removeValue(gpxWaypoint);
-            removeMarker(gpxMarker);
-            
+            mapMarkers.remove(gpxMarker);
+
             // we have start & end markers
             if (oldGPXWaypoints.size() > 1) {
                 gpxWaypoint = oldGPXWaypoints.get(oldGPXWaypoints.size()-1);
                 gpxMarker = markers.removeValue(gpxWaypoint);
-                removeMarker(gpxMarker);
+                mapMarkers.remove(gpxMarker);
             }
         }
         
@@ -1666,16 +1712,17 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         if (!newGPXWaypoints.isEmpty()) {
             // add new start / end markers
             GPXWaypoint gpxWaypoint = newGPXWaypoints.get(0);
-            String temp = addMarkerAndCallback(gpxWaypoint, "", ColorMarker.GREEN_MARKER, MarkerType.MARKER, 1000, false);
+            String temp = addMarkerAndCallback(gpxWaypoint, "", MarkerColor.GREEN, 1000, false);
             markers.put(temp, gpxWaypoint);
 
             // we have start & end point
             if (newGPXWaypoints.size() > 1) {
                 gpxWaypoint = newGPXWaypoints.get(newGPXWaypoints.size()-1);
-                temp = addMarkerAndCallback(gpxWaypoint, "", ColorMarker.RED_MARKER, MarkerType.MARKER, 2000, false);
+                temp = addMarkerAndCallback(gpxWaypoint, "", MarkerColor.RED, 2000, false);
                 markers.put(temp, gpxWaypoint);
             }
         }
+        flushMarkers();
 
         //refresh fileWaypointsCount list without refreshing map...
         myGPXEditor.refillGPXWaypointList(false);
@@ -1763,96 +1810,73 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         return geojson;
     }
     
+    /**
+     * Adds a marker for a waypoint to the markers sent to GeoHelper with {@link #flushMarkers()}.
+     *
+     * @param gpxWaypoint the waypoint
+     * @param pointTitle first line of the title - e.g. the tooltip of a file waypoint; may be empty
+     * @param icon icon of the marker
+     * @param zIndex z index offset of the marker (higher number means on top)
+     * @param interactive whether the marker can be clicked and dragged
+     * @return the id of the marker
+     */
     private String addMarkerAndCallback(
             final GPXWaypoint gpxWaypoint, 
             final String pointTitle, 
-            final IMarker marker, 
-            final MarkerType markerType, 
+            final MapIcon icon, 
             final int zIndex, 
             final boolean interactive) {
-        final LatLonElev point = new LatLonElev(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude());
-        
-        // TFE, 20180513: if waypoint has a name, add it to the pop-up
+        // TFE, 20191125: use CircleMarker for selected waypoints
+        final String id = nextId(icon instanceof CircleIcon ? "circleMarker" : "marker");
+
+        tf.geo.map.MarkerOptions options = tf.geo.map.MarkerOptions.FIXED.withZIndexOffset(zIndex).withLabel(markerLabel(gpxWaypoint));
+        if (interactive) {
+            options = options.withClickable(true).withDraggable(true);
+
+            // TFE, 20190905: a dragged track point drags the point of its line as well
+            final LinePoint linePoint = linePoint(gpxWaypoint);
+            if (linePoint != null) {
+                options = options.withLinePoint(linePoint);
+            }
+        }
+
+        mapMarkers.put(id, new MapMarker(id, new LatLon(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude()), 
+                markerTitle(gpxWaypoint, pointTitle), icon, options));
+        return id;
+    }
+
+    // TFE, 20180513: if waypoint has a name, add it to the pop-up
+    // TFE; 20210115: show elevation as well - like in context menu
+    private String markerTitle(final GPXWaypoint gpxWaypoint, final String pointTitle) {
         String markerTitle = "";
         if ((pointTitle != null) && !pointTitle.isEmpty()) {
             markerTitle = pointTitle + "\n";
         }
-        // TFE; 20210115: show elevation as well - like in context menu
-        markerTitle = markerTitle + LatLonHelper.LatLongToString(point) + ", " + GPXLineItem.DOUBLE_FORMAT_2.format(gpxWaypoint.getElevation()) + " m";
-        
-        // make sure the icon has been loaded and added in js
-        if (marker instanceof MarkerIcon && !((MarkerIcon) marker).getAvailableInLeaflet()) {
-            final MarkerIcon markerIcon = (MarkerIcon) marker;
-            addPNGIcon(markerIcon.getIconName(), MarkerManager.DEFAULT_ICON_SIZE, MarkerManager.getInstance().getIcon(markerIcon.getIconName()));
-            markerIcon.setAvailableInLeaflet(true);
-        }
-        
-        // TFE, 20210801: allow dragging of circlemarkers (= selected waypoints)
-        String layer;
-        // TFE, 20191125: use CircleMarker for MarkerManager.SpecialMarker.TrackPointIcon
-        if (MarkerType.CIRCLEMARKER.equals(markerType)) {
-            layer = addCircleMarker(point, StringEscapeUtils.escapeEcmaScript(markerTitle), marker, zIndex);
-        } else {
-            layer = addMarker(point, StringEscapeUtils.escapeEcmaScript(markerTitle), marker, zIndex);
-        }
-        
-        // TFE, 20210104: performance - combind all args into only one call to execScript()
-        double latParm = -1.0;
-        double lngParm = -1.0;
-        String lineParm = "";
-        if (interactive) {
-            latParm = point.getLatitude();
-            lngParm = point.getLongitude();
+        final LatLonElev point = new LatLonElev(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude());
+        return markerTitle + LatLonHelper.LatLongToString(point) + ", " + GPXLineItem.DOUBLE_FORMAT_2.format(gpxWaypoint.getElevation()) + " m";
+    }
 
-            // TFE, 20190905: pass line marker name as well - if any
-            final GPXLineItem parent = gpxWaypoint.getParent();
-            if (parent.isGPXTrackSegment()) {
-                lineParm = trackSegments.getKey(parent);
-            }
-        }
-        execScript("initCallback(\"" + layer + "\", " + latParm + ", " + lngParm + ", \"" + lineParm + "\");");
-
-//            execScript("addMouseOverToLayer(\"" + layer + "\");");
-//            if (interactive) {
-//                execScript("addClickToLayer(\"" + layer + "\", " + point.getLatitude() + ", " + point.getLongitude() + ");");
-//
-//                // TFE, 20190905: pass line marker name as well - if any
-//                final GPXLineItem parent = gpxWaypoint.getParent();
-//                if (parent.isGPXTrackSegment()) {
-//                    execScript("makeDraggable(\"" + layer + "\", " + point.getLatitude() + ", " + point.getLongitude() + ", \"" + trackSegments.getKey(parent) + "\");");
-//                } else {
-//                    execScript("makeDraggable(\"" + layer + "\", " + point.getLatitude() + ", " + point.getLongitude() + ", \"\");");
-//                }
-//            }
-
+    // name as permanent label - if wanted
+    private String markerLabel(final GPXWaypoint gpxWaypoint) {
         if (((boolean) GPXEditorPreferences.SHOW_WAYPOINT_NAMES.getAsType()) && 
                 gpxWaypoint.getName() != null && !gpxWaypoint.getName().isEmpty()) {
-            // add name as permanent tooltip
-            // https://leafletjs.com/reference-1.0.3.html#layer-bindtooltip
-            final String cmdString = 
-                    String.format(Locale.US, "%s.bindTooltip('%s', {permanent: true, direction: 'right', className: 'waypoint-name'});", 
-                            layer, StringEscapeUtils.escapeEcmaScript(gpxWaypoint.getName()));
-
-            // TODO: some clever logic in the case of too many tooltips
-            // https://stackoverflow.com/questions/42364619/hide-tooltip-in-leaflet-for-a-zoom-range
-
-    //        System.out.println("addMarker: " + cmdString);
-            execScript(cmdString);
+            return gpxWaypoint.getName();
         }
-
-        return layer;
+        return null;
     }
-    
-    private String addCircleMarker(final LatLonElev position, final String title, final IMarker marker, final int zIndexOffset) {
-        final String varName = nextId("circleMarker");
 
-//        execScript("var " + varName + " = L.marker([" + position.getLatitude() + ", " + position.getLongitude() + "], "
-//                + "{title: '" + title + "', icon: " + marker.getIconName() + ", zIndexOffset: " + zIndexOffset + "}).addTo(myMap);");
-                
-        execScript("var " + varName + " = L.circleMarker([" + position.getLatitude() + ", " + position.getLongitude() + "], "
-                + "{radius: 4, fillOpacity: 1, color: 'red', fillColor: 'yellow', weight: 1, renderer: myMap.options.renderer}).addTo(myMap);");
-
-        return varName;
+    // the point of a shown line that is the waypoint - null if the waypoint isn't a point of a shown line
+    private LinePoint linePoint(final GPXWaypoint gpxWaypoint) {
+        for (Map.Entry<String, List<GPXWaypoint>> entry : shownLinePoints.entrySet()) {
+            final List<GPXWaypoint> points = entry.getValue();
+            for (int i = 0; i < points.size(); i++) {
+                // same waypoint, not an equal one
+                if (points.get(i) == gpxWaypoint) {
+                    return new LinePoint(entry.getKey(), 0, i);
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -1882,101 +1906,39 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         return id;
     }
 
+    // TFE, 20261202: icon, position and title of a shown marker changed - e.g. after editing a file waypoint (plan 3b)
     private void updateGPXWaypointMarker(
-            final String layer,
+            final String id,
             final GPXWaypoint gpxWaypoint, 
             final String pointTitle, 
-            final IMarker marker, 
-            final MarkerType markerType) {
-        if (!MarkerType.MARKER.equals(markerType)) {
-            // sorry, only for standard markers (so far)
+            final MapIcon icon) {
+        final MapMarker marker = mapMarkers.get(id);
+        if (marker == null) {
             return;
         }
-        
-        final LatLonElev point = new LatLonElev(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude());
+        mapMarkers.put(id, new MapMarker(id, new LatLon(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude()), 
+                markerTitle(gpxWaypoint, pointTitle), icon, marker.options().withLabel(markerLabel(gpxWaypoint))));
+    }
 
-        String markerTitle = "";
-        if ((pointTitle != null) && !pointTitle.isEmpty()) {
-            markerTitle = pointTitle + "\n";
+    // TFE, 20261202: a shown marker follows its moved waypoint - title with the new coordinates (plan 3b)
+    private void relocateMarker(final String id, final GPXWaypoint gpxWaypoint, final String pointTitle) {
+        final MapMarker marker = mapMarkers.get(id);
+        if (marker == null) {
+            return;
         }
-        markerTitle = markerTitle + LatLonHelper.LatLongToString(point);
-
-        // make sure the icon has been loaded and added in js
-        if (marker instanceof MarkerIcon && !((MarkerIcon) marker).getAvailableInLeaflet()) {
-            final MarkerIcon markerIcon = (MarkerIcon) marker;
-            addPNGIcon(markerIcon.getIconName(), MarkerManager.DEFAULT_ICON_SIZE, MarkerManager.getInstance().getIcon(markerIcon.getIconName()));
-            markerIcon.setAvailableInLeaflet(true);
-        }
-        
-        updateMarker(layer, point, StringEscapeUtils.escapeEcmaScript(markerTitle), marker);
+        mapMarkers.put(id, new MapMarker(id, new LatLon(gpxWaypoint.getLatitude(), gpxWaypoint.getLongitude()), 
+                markerTitle(gpxWaypoint, pointTitle), marker.icon(), marker.options()));
     }
 
-    // TFE, 20261202: methods of the former map base of GPXEditor - unchanged until plan 3b moves markers and tracks to the
-    // id based API of GeoHelper
-
-    /**
-     * Sets a marker at the specified geographical position.
-     *
-     * @param position marker position
-     * @param title marker title shown in tooltip (pass empty string when tooltip not needed)
-     * @param marker marker to set
-     * @param zIndexOffset zIndexOffset (higher number means on top)
-     * @return variable name of the created marker
-     */
-    private String addMarker(final LatLonElev position, final String title, final IMarker marker, final int zIndexOffset) {
-        final String varName = nextId("marker");
-
-        final String cmdString =
-                String.format(Locale.US, "var %s = L.marker([%f, %f], {title: '%s', icon: %s, zIndexOffset: %d}).addTo(myMap);",
-                        varName, position.getLatitude(), position.getLongitude(), title, marker.getIconName(), zIndexOffset);
-        execScript(cmdString);
-
-        return varName;
+    // TFE, 20261202: a selected file waypoint is highlighted by GeoHelper (plan 3b)
+    private void setHighlighted(final String id, final boolean highlighted) {
+        mapMarkers.computeIfPresent(id, (key, marker) -> 
+                new MapMarker(marker.id(), marker.position(), marker.title(), marker.icon(), marker.options().withHighlighted(highlighted)));
     }
 
-    /**
-     * Moves the existing marker specified by the variable name to the new geographical position.
-     *
-     * @param markerName variable name of the marker
-     * @param position new marker position
-     */
-    private void moveMarker(final String markerName, final LatLonElev position) {
-        final String cmdString = String.format(Locale.US, "%s.setLatLng([%f, %f]);", markerName, position.getLatitude(), position.getLongitude());
-        execScript(cmdString);
-    }
-
-    /**
-     * Updates the existing marker specified by the variable name to show the new icon at the new position.
-     *
-     * @param markerName variable name of the marker
-     * @param position new marker position
-     * @param title marker title shown in tooltip (pass empty string when tooltip not needed)
-     * @param marker new marker icon
-     */
-    private void updateMarker(final String markerName, final LatLonElev position, final String title, final IMarker marker) {
-        moveMarker(markerName, position);
-
-        final StringBuilder mapCmd = new StringBuilder();
-
-        // title is the popup tooltip...
-        // https://gis.stackexchange.com/a/141557 - marker._popup.setContent('something else')
-        // TODO: doesn't change anything
-        mapCmd.append(String.format(Locale.US, "%s.setTooltipContent('%s');", markerName, title));
-        mapCmd.append(String.format(Locale.US, "%s.setPopupContent('%s');", markerName, title));
-
-        mapCmd.append(String.format(Locale.US, "%s.setIcon(%s);", markerName, marker.getIconName()));
-
-        execScript(mapCmd.toString());
-    }
-
-    /**
-     * Removes the existing marker specified by the variable name.
-     *
-     * @param markerName variable name of the marker
-     */
-    private void removeMarker(final String markerName) {
-        final String cmdString = String.format(Locale.US, "myMap.removeLayer(%s);", markerName);
-        execScript(cmdString);
+    // TFE, 20261202: GeoHelper shows exactly the markers of mapMarkers - only the changes go to the page (plan 3b)
+    private void flushMarkers() {
+        showMarkers(new ArrayList<>(mapMarkers.values()));
     }
 
     /**
@@ -1991,23 +1953,9 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         shownTracks.clear();
         shownLinePoints.clear();
 
-        // markers still are global variables until they move to GeoHelper as well (plan 3b, task 6)
-        final String cmdString = "for (i in myMap._layers) {\n    if (myMap._layers[i] instanceof L.Marker || myMap._layers[i] instanceof L.CircleMarker) {\n        myMap.removeLayer(myMap._layers[i]);\n   }\n}";
-        execScript(cmdString);
-    }
-
-    /**
-     * Makes a PNG known to the page as icon for markers.
-     *
-     * @param iconName JavaScript variable of the icon
-     * @param iconSize size of the icon, e.g. "24" - selects CustomIcon24 of TrackMarker.js
-     * @param base64data the PNG as base64
-     */
-    void addPNGIcon(final String iconName, final String iconSize, final String base64data) {
-        final String cmdString =
-                String.format(Locale.US, "var url = \"data:image/png;base64,%s\";\nvar %s = new CustomIcon%s({iconUrl: url});",
-                        base64data, iconName, iconSize);
-        execScript(cmdString);
+        // TFE, 20261202: markers are GeoHelper's as well (plan 3b)
+        mapMarkers.clear();
+        flushMarkers();
     }
 
     /**

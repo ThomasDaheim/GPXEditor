@@ -63,6 +63,7 @@ import static tf.gpx.edit.main.MapTestSupport.waitFor;
 import tf.geo.map.LeafletMapView;
 import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.LineStyle;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXWaypoint;
@@ -295,6 +296,145 @@ public class TrackMapMarkerUiTest {
         Assertions.assertEquals(List.of(), failures);
         Assertions.assertEquals("false", jsString("!!myMap.editTools.drawing()"));
         Assertions.assertEquals(0, countLayers("l.editor"), "editing handles of the new route");
+    }
+
+    // number of context menus opened by editWaypointVisible()
+    private static int contextMenuClicks = 0;
+
+    // JavaScript: id of GeoHelper's marker whose tooltip starts with this text
+    private static String markerId(final String titleStart) {
+        return jsString("Object.keys(geoMarkers).filter(function(id) { var t = geoMarker(id).options.title;"
+                + " return t && t.indexOf('" + StringEscapeUtils.escapeEcmaScript(titleStart) + "') === 0; })[0]");
+    }
+
+    // opens the context menu of the map near its center and returns the visible state of "Edit Waypoint" - each time at
+    // another point: the context menu of TrackMap updates its items only when its anchor changes (as with a real mouse) -
+    // never the center itself, that's where TrackMapUiTest opens it
+    private static boolean editWaypointVisible(final FxRobot robot) {
+        final double offset = 5 + 10 * (contextMenuClicks++ % 20);
+        final Point2D center = new Point2D(MapTestSupport.webView().getWidth() / 2 + offset, MapTestSupport.webView().getHeight() / 2);
+        robot.interact(() -> {
+            final Point2D scene = MapTestSupport.webView().localToScene(center);
+            final Point2D screen = MapTestSupport.webView().localToScreen(center);
+            Event.fireEvent(MapTestSupport.webView(), new MouseEvent(MouseEvent.MOUSE_PRESSED, scene.getX(), scene.getY(), screen.getX(),
+                    screen.getY(), MouseButton.SECONDARY, 1, false, false, false, false, false, false, true, false, false, false, null));
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        final ContextMenu menu = Window.getWindows().stream().filter(ContextMenu.class::isInstance).map(ContextMenu.class::cast)
+                .filter(ContextMenu::isShowing).findFirst().orElseThrow(() -> new AssertionError("no context menu"));
+        try {
+            return menu.getItems().stream().filter(item -> "Edit Waypoint".equals(item.getText())).findFirst()
+                    .orElseThrow(() -> new AssertionError("no Edit Waypoint")).isVisible();
+        } finally {
+            robot.interact(menu::hide);
+        }
+    }
+
+    /**
+     * A file waypoint has its PNG icon, its name as label and name, coordinate and elevation as tooltip - also with
+     * characters that break scripts.
+     */
+    @Test
+    public void fileWaypointIconAndLabel(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        GPXEditorPreferences.SHOW_WAYPOINT_NAMES.put(true);
+        final String name = "O'Brien \"x\"\nsecond line";
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        robot.interact(() -> file.getGPXWaypoints().get(0).setName(name));
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+
+        final String id = markerId(name);
+        Assertions.assertNotEquals("undefined", id, "marker of W1");
+        Assertions.assertTrue(jsString("geoMarker('" + id + "')._icon.src").startsWith("data:image/png;base64,"));
+        Assertions.assertEquals(name, jsString("geoMarker('" + id + "').getTooltip().getContent()"));
+    }
+
+    /**
+     * Clicking a file waypoint selects it in GPXEditor.
+     */
+    @Test
+    public void clickSelectsWaypoint(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final String id = markerId("W1");
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript("geoMarker('" + id + "').fire('click', {originalEvent: {shiftKey: false}});"));
+        WaitForAsyncUtils.waitForFxEvents();
+        // GPXEditor selects it and shows the selection on the map
+        waitFor("W1 selected", () -> "red".equals(jsString("geoMarker('" + id + "')._icon.style.backgroundColor")));
+    }
+
+    /**
+     * A selected file waypoint has a red background - not anymore after it is unselected.
+     */
+    @Test
+    public void selectedFileWaypointHighlighted(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final GPXWaypoint w1 = file.getGPXWaypoints().get(0);
+        final String id = markerId("W1");
+
+        robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(w1), false, false, false));
+        Assertions.assertEquals("red", jsString("geoMarker('" + id + "')._icon.style.backgroundColor"));
+        robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(), false, false, false));
+        Assertions.assertNotEquals("red", jsString("geoMarker('" + id + "')._icon.style.backgroundColor"));
+    }
+
+    /**
+     * The mouse over a file waypoint offers "Edit Waypoint" in the context menu.
+     */
+    @Test
+    public void hoverOffersEditWaypoint(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final String id = markerId("W1");
+
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript("geoMarker('" + id + "').fire('mouseover');"));
+        Assertions.assertTrue(editWaypointVisible(robot), "mouse over W1");
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript("geoMarker('" + id + "').fire('mouseout');"));
+        Assertions.assertFalse(editWaypointVisible(robot), "mouse not over W1");
+    }
+
+    /**
+     * The green start marker follows the first point of a segment when it is dragged.
+     */
+    @Test
+    public void movedTrackPointUpdatesStartMarker(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "precise.gpx", preciseTrackGpx(10));
+        show(robot, controller, file);
+        waitFor("line on the map", () -> polylines() == 1);
+        final GPXWaypoint first = file.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints().get(0);
+
+        robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(first), false, false, false));
+        dragCircleTo(robot, 47.01, 11.01);
+
+        Assertions.assertEquals(47.01, lineCoordinate(0, "lat"), 1e-9, "moved line point");
+        final String start = "Object.keys(geoMarkers).map(function(id) { return geoMarker(id); }).filter(function(m) {"
+                + " return m.options.icon && m.options.icon === geoIcon('greenIcon'); })[0].getLatLng()";
+        Assertions.assertEquals(47.01, Double.parseDouble(jsString(start + ".lat")), 1e-9, "start marker");
+        Assertions.assertEquals(11.01, Double.parseDouble(jsString(start + ".lng")), 1e-9, "start marker");
+    }
+
+    /**
+     * A search result is shown with the icon of search results - known to the page by its name.
+     */
+    @Test
+    public void searchIconRegistered(final FxRobot robot) throws TimeoutException {
+        UiTestSupport.waitUntilStarted(manager);
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript(
+                "showSearchResults('SearchResult', '{\"elements\": [{\"type\": \"node\", \"lat\": 47.1, \"lon\": 11.1, \"tags\": {\"name\": \"found\"}}]}', searchResultIcon);"));
+        try {
+            Assertions.assertTrue(jsString("searchResults[searchResults.length - 1].options.icon.options.iconUrl").startsWith("data:image/png;base64,"));
+        } finally {
+            robot.interact(() -> MapTestSupport.webView().getEngine().executeScript("clearSearchResults();"));
+        }
     }
 
     // drags the circle of a selected track point as the user does: down on it, move the mouse, up

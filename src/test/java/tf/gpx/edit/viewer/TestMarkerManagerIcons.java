@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2014ff Thomas Feuster
  * All rights reserved.
- * 
+ *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * 1. Redistributions of source code must retain the above copyright
@@ -11,7 +11,7 @@
  *    documentation and/or other materials provided with the distribution.
  * 3. The name of the author may not be used to endorse or promote products
  *    derived from this software without specific prior written permission.
- * 
+ *
  * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
  * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
  * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
@@ -23,30 +23,25 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package tf.gpx.edit.leafletmap;
+package tf.gpx.edit.viewer;
+
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import tf.geo.map.PngIcon;
 
 /**
- * Enumeration for all marker colors of the leaflet-color-markers JavaScript library.
- * @author thomas
+ * The PNG icons of GPXEditor's markers as GeoHelper's PngIcon - sizes as the former icon classes of TrackMarker.js
+ * (plan 3b).
  */
-public enum ColorMarker implements IMarker {
-    BLUE_MARKER("blueIcon"),
-    RED_MARKER("redIcon"),
-    GREEN_MARKER("greenIcon"),
-    ORANGE_MARKER("orangeIcon"),
-    YELLOW_MARKER("yellowIcon"),
-    VIOLET_MARKER("violetIcon"),
-    GREY_MARKER("greyIcon"),
-    BLACK_MARKER("blackIcon");
-    
-    private final String myIconName;
-    
-    private ColorMarker(final String iconName) {
-        myIconName = iconName;
-    }
-    
-    @Override
-    public String getIconName() {
-        return myIconName;
+public class TestMarkerManagerIcons {
+    @Test
+    public void sizesMapToPngIcons() {
+        final MarkerIcon icon = MarkerManager.getInstance().getMarkerForSymbol(MarkerManager.SpecialMarker.PlaceMarkIcon.getIconName());
+        final String base64 = MarkerManager.getInstance().getIcon(icon.getIconJSName());
+        Assertions.assertFalse(base64.isBlank());
+
+        Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 24, 24, 12, 13), MarkerManager.pngIcon(icon, MarkerManager.DEFAULT_ICON_SIZE));
+        Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 8, 8, 3, 4), MarkerManager.pngIcon(icon, "8"));
+        Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 8, 88, 4, 84), MarkerManager.pngIcon(icon, MarkerManager.LONG_ICON_SIZE));
     }
 }

@@ -47,8 +47,8 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
+import tf.geo.map.PngIcon;
 import tf.gpx.edit.items.GPXWaypoint;
-import tf.gpx.edit.leafletmap.IMarker;
 import static tf.gpx.edit.viewer.MarkerManager.SpecialMarker.SearchResultIcon;
 
 /**
@@ -219,28 +219,41 @@ public class MarkerManager {
     }
     
     public void loadSpecialIcons() {
-        // add all icons that are referenced in TrackMarker initially
-        // can't be done in initialize() sind TrackMap initialize() needs to run before to load TrackMarker.js...
-        for (SpecialMarker specialMarker : SpecialMarker.values()) { 
+        // add all special icons initially - they are used by name in the scripts of the map (search, pictures)
+        // TFE, 20261202: once per map page - GeoHelper sends each icon once per page (plan 3b)
+        for (SpecialMarker specialMarker : SpecialMarker.values()) {
             final MarkerIcon markerIcon = getMarkerForSymbol(specialMarker.getIconName());
             specialMarker.setMarkerIcon(markerIcon);
-                
+
             // no need to load twice...
             if (!specialMarker.name().contains("Search") || SearchResultIcon.equals(specialMarker)) {
-                final String iconBase64 = getIcon(jsCompatibleIconName(specialMarker.getIconName()));
-//                System.out.println("Loading: " + specialMarker.getIconName() + ", " + iconBase64);
-                // set icon in js via TrackMap (thats the only one that has access to execScript() of LeafletMapView
-                // and there is one special case (of course...) the TRACKPOINT_ICON is smaller than the others
-                TrackMap.getInstance().addPNGIcon(jsCompatibleIconName(specialMarker.getIconName()), specialMarker.getIconSize(), iconBase64);
-                specialMarker.getMarkerIcon().setAvailableInLeaflet(true);
+                // there is one special case (of course...) the TRACKPOINT_ICON is smaller than the others
+                TrackMap.getInstance().registerIcon(pngIcon(markerIcon, specialMarker.getIconSize()));
 
                 // fill the list
                 specialMarkers.put(specialMarker, markerIcon);
             }
-        }        
+        }
+    }
+
+    /**
+     * The icon as GeoHelper's PNG icon - same sizes and anchors as the former icon classes CustomIcon24, CustomIcon8
+     * and CustomIconLong of TrackMarker.js (plan 3b).
+     *
+     * @param icon the icon
+     * @param size {@link #DEFAULT_ICON_SIZE}, "8" or {@link #LONG_ICON_SIZE}
+     * @return the PNG icon with the js name of the icon as name
+     */
+    public static PngIcon pngIcon(final MarkerIcon icon, final String size) {
+        final String base64 = getInstance().getIcon(icon.getIconJSName());
+        return switch (size) {
+            case SMALL_ICON_SIZE -> new PngIcon(icon.getIconJSName(), base64, 8, 8, 3, 4);
+            case LONG_ICON_SIZE -> new PngIcon(icon.getIconJSName(), base64, 8, 88, 4, 84);
+            default -> new PngIcon(icon.getIconJSName(), base64, 24, 24, 12, 13);
+        };
     }
     
-    public IMarker getSpecialMarker(final SpecialMarker special) {
+    public MarkerIcon getSpecialMarker(final SpecialMarker special) {
         MarkerIcon result;
         
         result = specialMarkers.get(special);

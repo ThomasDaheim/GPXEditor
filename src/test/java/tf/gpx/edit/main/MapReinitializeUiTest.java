@@ -25,6 +25,8 @@
  */
 package tf.gpx.edit.main;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.concurrent.TimeoutException;
 import javafx.scene.Node;
 import javafx.stage.Stage;
@@ -32,10 +34,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
+import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.viewer.TrackMap;
 import tf.gpx.edit.viewer.charts.ChartsPane;
 
@@ -47,6 +51,9 @@ import tf.gpx.edit.viewer.charts.ChartsPane;
 @ExtendWith(ApplicationExtension.class)
 public class MapReinitializeUiTest {
     private GPXEditorManager manager;
+
+    @TempDir
+    Path folder;
 
     @Start
     public void start(final Stage stage) {
@@ -73,5 +80,30 @@ public class MapReinitializeUiTest {
         final Node chartsPane = ChartsPane.getInstance();
         Assertions.assertEquals(1, chartsPane.getParent().getChildrenUnmodifiable().stream().filter(chartsPane::equals).count());
         Assertions.assertTrue(TrackMap.getInstance().isInitialized());
+    }
+
+    /**
+     * The new page knows the PNG icons again: file waypoints shown after Preferences -&gt; Import have their symbols
+     * (plan 3b - the flag "already loaded" of the icons stayed set for the new page before).
+     */
+    @Test
+    public void iconsAfterNewPage(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "icons.gpx", """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <wpt lat="47.005" lon="10.995"><name>W1</name></wpt>
+                  <wpt lat="47.015" lon="11.03"><name>W2</name></wpt>
+                </gpx>
+                """);
+        MapTestSupport.show(robot, controller, file);
+
+        robot.interact(() -> controller.initialize(null, null));
+        UiTestSupport.waitUntilStarted(manager);
+        MapTestSupport.show(robot, controller, file);
+
+        MapTestSupport.waitFor("file waypoints on the new page", () -> "2".equals(MapTestSupport.jsString(
+                "Object.keys(geoMarkers).filter(function(id) { var m = geoMarker(id); return m._icon && m._icon.src"
+                + " && m._icon.src.indexOf('data:image/png') === 0; }).length")));
     }
 }

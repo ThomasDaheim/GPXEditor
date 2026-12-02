@@ -78,17 +78,6 @@
      float: left;
 }
 
-.waypoint-name {
-    margin: 0px 0px 16px 16px;
-    padding: 2px;
-    font-size: 14px;
-    font-weight: bold;
-    color: #888;
-    text-shadow: 1px 1px black;
-    background-color: transparent;
-    border-style: none; 
-    box-shadow: none;
-}
 .leaflet-tooltip-top,
 .leaflet-tooltip-bottom,
 .leaflet-tooltip-left,

@@ -56,15 +56,7 @@ public class TrackMapCallback extends MapCallback {
         myTrackMap = trackMap;
     }
 
-    public void selectMarker(final String marker, final Double lat, final Double lon, final Boolean shiftPressed) {
-        //System.out.println("Marker selected: " + marker + ", " + lat + ", " + lon);
-        myTrackMap.selectGPXWaypointFromMarker(marker, new LatLonElev(lat, lon), shiftPressed);
-    }
-
-    public void moveMarker(final String marker, final Double startlat, final Double startlon, final Double endlat, final Double endlon) {
-//            System.out.println("Marker moved: " + marker + ", " + startlat + ", " + startlon + ", " + endlat + ", " + endlon);
-        myTrackMap.moveGPXWaypoint(marker, new LatLonElev(endlat, endlon));
-    }
+    // TFE, 20261202: clicking, dragging and hovering markers is reported by GeoHelper - see the MapListener of TrackMap (plan 3b)
 
     public void updateRoute(final String event, final String route, final String coords) {
 //        System.out.println(event + ", " + route + ", " + coords);
@@ -101,16 +93,6 @@ public class TrackMapCallback extends MapCallback {
     public void deregisterMarker(final String marker, final Double lat, final Double lon) {
         myTrackMap.removeCurrentMarker();
         //System.out.println("Marker deregistered: " + marker + ", " + lat + ", " + lon);
-    }
-
-    public void registerWaypoint(final String waypoint, final Double lat, final Double lon) {
-        myTrackMap.setCurrentWaypoint(waypoint, lat, lon);
-//            System.out.println("Waypoint registered: " + waypoint + ", " + lat + ", " + lon);
-    }
-
-    public void deregisterWaypoint(final String waypoint, final Double lat, final Double lon) {
-        myTrackMap.removeCurrentWaypoint();
-//            System.out.println("Waypoint deregistered: " + waypoint + ", " + lat + ", " + lon);
     }
 
     public void registerRoute(final String route, final Double lat, final Double lon) {

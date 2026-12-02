@@ -88,152 +88,7 @@ function getMapBounds() {
     return [bounds.getSouthWest().lat, bounds.getSouthWest().lng, bounds.getNorthEast().lat, bounds.getNorthEast().lng];
 }
 
-// ability to change a marker icon, background and color (e.g. for highlighting) 
-function updateMarkerIcon(layer, icon) {
-    window[layer].setIcon(window[icon]);
-}
-function highlightMarker(layer) {
-    window[layer].valueOf()._icon.style.backgroundColor = 'red';
-}
-function unlightMarker(layer) {
-    window[layer].valueOf()._icon.style.backgroundColor = 'transparent';
-}
-// move marker around
-function updateMarkerLocation(layer, lat, lng) {
-    var marker = window[layer];
-    var newLatLng = new L.LatLng(lat, lng);
-    marker.setLatLng(newLatLng); 
-}
-
-/*
- * add click handler to layer to send back lat/lon
- */
-function addClickToLayer(layer, lat, lng) {
-    var marker = window[layer];
-    
-    //jscallback.log('addClickToLayer: ' + layer + ", " + marker);
-    marker.on('click', function(e) {
-        jscallback.selectMarker(layer, lat, lng, e.originalEvent.shiftKey); 
-    });
-}
-
-/*
- * support for draggable markers including callback at dragend
- */
-// TFE, 20210801: extract logic into functions start/do/endDragMarker to be re-used for markers and circle markers
-function startDragMarker(line, markerLine, marker) {
-    if (line !== '') {
-        // Get the polyline's latlngs
-        var latlngs = markerLine.getLatLngs(),
-
-        // Get the marker's start latlng
-        latlng = marker.getLatLng();
-
-        marker.polylineLatlng = -1;
-        // Iterate the polyline's latlngs
-        for (var i = 0; i < latlngs.length; i++) {
-            // Compare each to the marker's latlng
-            if (latlng.equals(latlngs[i])) {
-                // If equals store key in marker instance
-                marker.polylineLatlng = i;
-            }
-        }
-    }
-}
-function doDragMarker(line, markerLine, marker) {
-    // TFE, 20210801: do something ONLY if we have found the marker in the list previously
-    if (line !== '' && marker.polylineLatlng !== -1) {
-        // Get the polyline's latlngs
-        var latlngs = markerLine.getLatLngs(),
-
-        // Get the marker's start latlng
-        latlng = marker.getLatLng();
-
-        // Replace the old latlng with the new
-        latlngs.splice(marker.polylineLatlng, 1, latlng);
-
-        // Update the polyline with the new latlngs
-        markerLine.setLatLngs(latlngs);
-    }
-}
-function endDragMarker(layer, lat, lng, line, markerLine, marker) {
-    var newPos = marker.getLatLng();
-    jscallback.moveMarker(layer, lat, lng, newPos.lat, newPos.lng);
-
-    if (line !== '') {
-        // Delete key from marker instance
-        delete marker.polylineLatlng;
-    }
-}
-// extract trackCursor as a function so this specific
-// "mousemove" listener can be removed on "mouseup" versus
-// all listeners if we were to use map.off("mousemove")
-function trackCursor(line, markerLine, marker, e) {
-    // same as 'drag' for normal markers
-//    jscallback.log('trackCursor: ' + e + ", " + e.latlng + ".");
-
-    // move marker to cursor
-    marker.setLatLng(e.latlng);
-
-    // let the general function do the work
-    doDragMarker(line, markerLine, marker);
-}
-function makeDraggable(layer, lat, lng, line) {
-//    jscallback.log('makeDraggable: ' + layer + ", " + lat + ", " + lng + ", " + line + ".");
-    var marker = window[layer];
-    // TFE, 20261202: lines are tracks of GeoHelper (plan 3b)
-    var markerLine = geoTrackLines(line)[0];
-    
-    // TFE, 20210801: circlemarker can't be dragged that way...
-    // https://stackoverflow.com/a/43417693
-    if (layer.startsWith('circleMarker')) {
-//        jscallback.log('makeDraggable: for a circleMarker');
-        
-        // https://stackoverflow.com/a/36234300
-        var callbackFct = trackCursor.bind(null, line, markerLine, marker);
-        // same as 'dragstart' for normal markers
-        marker.on('mousedown', function() {
-//            jscallback.log('makeDraggable: mousedown for a circleMarker');
-            myMap.dragging.disable();
-            myMap.on('mousemove', callbackFct);
-            
-            startDragMarker(line, markerLine, marker);
-        });
-
-        // same as 'dragend' for normal markers
-        marker.on('mouseup', function() {
-//            jscallback.log('makeDraggable: mouseup for a circleMarker');
-            myMap.dragging.enable();
-            myMap.off('mousemove', callbackFct);
-            
-            endDragMarker(layer, lat, lng, line, markerLine, marker);
-        });
-    } else {
-        // redraw line when moving point - if we have a line!
-        // https://stackoverflow.com/a/33520112
-        marker.on('dragstart', function(e) {
-            startDragMarker(line, markerLine, marker);
-        });
-        marker.on('drag', function(e) {
-            doDragMarker(line, markerLine, marker);
-        });
-        marker.on('dragend', function(e) {
-            endDragMarker(layer, lat, lng, line, markerLine, marker);
-        });
-
-        marker.dragging.enable();
-    }
-}
-function setTitle(layer, title) {
-    var marker = window[layer];
-            
-    //jscallback.log('setTitle: ' + layer + ", " + marker);
-    if (marker._icon) {
-        marker._icon.title = title;
-    } else {
-        marker.options.title = title;
-    } 
-}
+// TFE, 20261202: highlighting, clicking, dragging and hovering of markers is done by GeoHelper (plan 3b)
 
 /*
  * convert pixel coordinates into latlng
@@ -333,7 +188,8 @@ function removeSearchResult(markerCount) {
 
 function showSearchResults(searchItem, result, iconName) {
     var data = JSON.parse(result);
-    var icon = window[iconName];
+    // TFE, 20261202: icons are registered with GeoHelper (plan 3b)
+    var icon = geoIcon(iconName);
 //    jscallback.log("result: " + result);
 //    jscallback.log("iconName: " + iconName);
 //    jscallback.log("icon: " + icon);
@@ -420,38 +276,6 @@ function getTitleFromTags(point, data) {
     }
     
     return title;
-}
-
-/*
- * TFE, 20210104: central init to avoid multiple execScript() calls
- */
-function initCallback(layer, lat, lng, line) {
-//    jscallback.log('initCallback: ' + layer + ", " + lat + ", " + lng + ", " + line + ".");
-    addMouseOverToLayer(layer);
-    if (lat !== -1.0 && lng !== -1.0) {
-        addClickToLayer(layer, lat, lng);        
-        makeDraggable(layer, lat, lng, line);
-    }
-}
-
-/*
- * track mouseover for waypoints so that context menu can be adapted accordingly
- */
-// use separate layer for search results for easy removal
-// register / deregister marker under mouse
-function addMouseOverToLayer(layer) {
-    var marker = window[layer];
-
-    marker.on('mouseover', function(e){
-        var marker = e.target;
-        var markerPos = marker.getLatLng();
-        jscallback.registerWaypoint(layer, markerPos.lat, markerPos.lng);
-    });
-    marker.on('mouseout', function(e){
-        var marker = e.target;
-        var markerPos = marker.getLatLng();
-        jscallback.deregisterWaypoint(layer, markerPos.lat, markerPos.lng);
-    });
 }
 
 // TFE, 20200713: add support to center map to user location - NOT WORKING, see LeafletMapView.java

@@ -127,7 +127,7 @@ function addAndShowPictureIcons(pictureIcons) {
 //        jscallback.log('pictitle: ' + pictitle);
 //        jscallback.log('lat: ' + lat);
 //        jscallback.log('lon: ' + lon);
-        var marker = L.marker([lat, lon], {icon: iconImage});
+        var marker = L.marker([lat, lon], {icon: geoIcon('iconImage')});
         marker.id = id;
         marker.pictitle = pictitle;
         marker.bindTooltip(pictitle);
