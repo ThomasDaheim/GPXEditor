@@ -138,7 +138,7 @@ public class TrackMapMarkerUiTest {
     // JavaScript: ids of GeoHelper's tracks whose first line has this tooltip
     private static String trackIds(final String tooltip) {
         return "Object.keys(geoTracks).filter(function(id) { var l = geoTrackLines(id); return l.length > 0 && l[0].getTooltip()"
-                + " && l[0].getTooltip().getContent() === '" + StringEscapeUtils.escapeEcmaScript(tooltip) + "'; })";
+                + " && l[0].getTooltip().getContent().textContent === '" + StringEscapeUtils.escapeEcmaScript(tooltip) + "'; })";
     }
 
     // JavaScript: number of GeoHelper's tracks with an editable line
@@ -347,7 +347,7 @@ public class TrackMapMarkerUiTest {
         final String id = markerId(name);
         Assertions.assertNotEquals("undefined", id, "marker of W1");
         Assertions.assertTrue(jsString("geoMarker('" + id + "')._icon.src").startsWith("data:image/png;base64,"));
-        Assertions.assertEquals(name, jsString("geoMarker('" + id + "').getTooltip().getContent()"));
+        Assertions.assertEquals(name, jsString("geoMarker('" + id + "').getTooltip().getElement().textContent"));
     }
 
     /**
@@ -474,6 +474,53 @@ public class TrackMapMarkerUiTest {
             Assertions.assertEquals(points.get(i).getLatitude(), lineCoordinate(i, "lat"), 1e-9, "line point " + i);
             Assertions.assertEquals(points.get(i).getLongitude(), lineCoordinate(i, "lng"), 1e-9, "line point " + i);
         }
+    }
+
+    /**
+     * Selected track points stay above their line - after a click without moving (file unchanged) and after one of them
+     * was dragged, all of them can be grabbed again (review finding, 02.12.2026).
+     */
+    @Test
+    public void selectedPointsStayAboveLine(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "precise.gpx", preciseTrackGpx(10));
+        show(robot, controller, file);
+        waitFor("line on the map", () -> polylines() == 1);
+        final List<GPXWaypoint> points = file.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints();
+        final GPXWaypoint third = points.get(3);
+        final GPXWaypoint fifth = points.get(5);
+        Assertions.assertFalse(file.hasUnsavedChanges());
+
+        robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(third, fifth), false, false, false));
+        Assertions.assertEquals(2, countLayers("l instanceof L.CircleMarker"));
+
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript(
+                "var c = " + circleAt(fifth.getLatitude()) + "; c.fire('mousedown'); c.fire('mouseup');"));
+        WaitForAsyncUtils.waitForFxEvents();
+        Assertions.assertFalse(file.hasUnsavedChanges(), "click without moving");
+        Assertions.assertEquals("true", jsString(circleOnTop(fifth.getLatitude())), "clicked point");
+
+        robot.interact(() -> MapTestSupport.webView().getEngine().executeScript(
+                "var c = " + circleAt(third.getLatitude()) + "; c.fire('mousedown'); myMap.fire('mousemove', {latlng: L.latLng(47.01, 11.01)});"
+                + " c.fire('mouseup');"));
+        WaitForAsyncUtils.waitForFxEvents();
+        Assertions.assertEquals(47.01, third.getLatitude(), 1e-9);
+        Assertions.assertEquals("true", jsString(circleOnTop(47.01)), "dragged point");
+        Assertions.assertEquals("true", jsString(circleOnTop(fifth.getLatitude())), "other selected point");
+    }
+
+    // JavaScript: the circle at this latitude
+    private static String circleAt(final double latitude) {
+        return "(function() { var r; myMap.eachLayer(function(l) { if (l instanceof L.CircleMarker && Math.abs(l.getLatLng().lat - "
+                + latitude + ") < 1e-9) { r = l; } }); return r; })()";
+    }
+
+    // JavaScript: whether the canvas gives a mouse event at the circle's center to the circle - Leaflet's canvas hands it
+    // to the last layer drawn that contains the point (Canvas._onClick)
+    private static String circleOnTop(final double latitude) {
+        return "(function() { var c = " + circleAt(latitude) + "; var r = myMap.options.renderer; var p = myMap.latLngToLayerPoint(c.getLatLng());"
+                + " var top = null; for (var o = r._drawFirst; o; o = o.next) { if (o.layer.options.interactive && o.layer._containsPoint(p)) { top = o.layer; } }"
+                + " return String(top === c); })()";
     }
 
     /**
