@@ -16,15 +16,25 @@
 
 .PARAMETER TimeoutSeconds
     Maximum time per start (default 120).
+
+.PARAMETER MapCenter
+    Center of the map as "lat lon" (default "47.0 11.0") - given as -mapCenter, so that GPXEditor doesn't ask a public
+    IP service for the location before its window opens (its answer time and rate limit would be measured as well).
+
+.PARAMETER Bat
+    Start script to measure (default build\install\GPXEditor\bin\GPXEditor.bat of this repo) - e.g. of an older
+    version built in another folder, to compare.
 #>
 param(
     [int] $Runs = 5,
-    [int] $TimeoutSeconds = 120
+    [int] $TimeoutSeconds = 120,
+    [string] $MapCenter = '47.0 11.0',
+    [string] $Bat = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$bat = Join-Path $root 'build\install\GPXEditor\bin\GPXEditor.bat'
+$bat = if ($Bat) { $Bat } else { Join-Path $root 'build\install\GPXEditor\bin\GPXEditor.bat' }
 if (-not (Test-Path $bat)) {
     throw "$bat not found - run 'gradlew installDist' first"
 }
@@ -35,7 +45,7 @@ $env:JAVA_OPTS = '-Dgpxeditor.preferences=tf/gpx/edit/timing -Dgpxeditor.startup
 try {
     for ($run = 1; $run -le $Runs; $run++) {
         $out = [System.IO.Path]::GetTempFileName()
-        $process = Start-Process -FilePath $bat -RedirectStandardOutput $out -NoNewWindow -PassThru
+        $process = Start-Process -FilePath $bat -ArgumentList @('-mapCenter', "`"$MapCenter`"") -RedirectStandardOutput $out -NoNewWindow -PassThru
         if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
             # end the whole process tree of the batch file (java.exe below cmd.exe)
             & taskkill.exe /T /F /PID $process.Id | Out-Null
