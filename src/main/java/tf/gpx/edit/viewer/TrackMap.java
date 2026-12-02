@@ -40,6 +40,7 @@ import java.net.URLEncoder;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.IllegalFormatException;
@@ -57,7 +58,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.beans.value.ObservableValue;
-import javafx.concurrent.Worker;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Point2D;
 import javafx.scene.CacheHint;
@@ -68,11 +68,9 @@ import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.robot.Robot;
-import javafx.scene.shape.Rectangle;
 import javafx.scene.web.WebEvent;
 import netscape.javascript.JSObject;
 import org.apache.commons.collections4.BidiMap;
@@ -101,16 +99,17 @@ import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
+import tf.geo.LatLon;
+import tf.geo.map.LeafletMapView;
+import tf.geo.map.MapConfig;
+import tf.geo.map.MapFeature;
+import tf.geo.map.MapListener;
+import tf.geo.map.ZoomControl;
 import tf.gpx.edit.leafletmap.ColorMarker;
-import tf.gpx.edit.leafletmap.ControlPosition;
 import tf.gpx.edit.leafletmap.IGeoCoordinate;
 import tf.gpx.edit.leafletmap.IMarker;
-import tf.gpx.edit.leafletmap.LeafletMapView;
-import tf.gpx.edit.leafletmap.MapConfig;
 import tf.gpx.edit.leafletmap.MapLayer;
 import tf.gpx.edit.leafletmap.MapLayerUsage;
-import tf.gpx.edit.leafletmap.ScaleControlConfig;
-import tf.gpx.edit.leafletmap.ZoomControlConfig;
 import tf.gpx.edit.main.GPXEditor;
 import tf.gpx.edit.main.StartupTiming;
 import tf.gpx.edit.sun.SunPathForDay;
@@ -124,9 +123,14 @@ import tf.helper.general.ObjectsHelper;
 
 /**
  * Show GPXWaypoints of a GPXLineItem in a customized LeafletMapView using own markers and highlight selected ones
+ * TFE, 20261202: based on GeoHelper's LeafletMapView (plan 3a) - GeoHelper sets up the page, the layers, the controls,
+ * the coordinates and the ctrl + drag selection; TrackMap adds its scripts in onMapCreated().
  * @author thomas
  */
 public class TrackMap extends LeafletMapView implements IPreferencesHolder {
+    private final static String LEAFLET_PATH = "/leaflet";
+    private final static String MIN_EXT = ".min";
+
     private final static TrackMap INSTANCE = new TrackMap();
 
     public enum RoutingProfile {
@@ -297,11 +301,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
     private final static String TRACKPOINT_MARKER = "Trackpoint";
     private final static String ROUTEPOINT_MARKER = "Routepoint";
     
-    // pane on top of LeafletMapView to draw selection rectangle
+    // pane with the map and the panes on top of it (charts, heat map)
     private Pane myMapPane;
-    // rectangle to select fileWaypointsCount
-    private Rectangle selectRect = null;
-    private Point2D startPoint;
+    // TFE, 20261202: the layers given to the map in initMap() - same order as on the page
+    private final List<MapLayer> myBaselayer = new ArrayList<>();
+    private final List<MapLayer> myOverlays = new ArrayList<>();
+    // suffix for the names of the markers and tracks of the former map base
+    private int mapVarNameSuffix = 1;
 
     private GPXEditor myGPXEditor;
 
@@ -324,18 +330,27 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
     private Integer currentMapImageId = null;
 
     private BoundingBox mapBounds;
-    private JSObject window;
-    // need to have instance variable for the jscallback to avoid garbage collection...
-    // https://stackoverflow.com/a/41908133
-    private TrackMapCallback jscallback;
-    
+
     private boolean isLoaded = false;
     private boolean isInitialized = false;
     // TFE, 20261129: panes, mouse handlers and context menu of the map exist - they survive a new map page
     private boolean isFxSetUp = false;
     
     private TrackMap() {
-        super();
+        // TFE, 20261202: GeoHelper keeps the callback as "jscallback" and "console" of the page
+        super(new TrackMapCallback());
+        ((TrackMapCallback) callback()).setTrackMap(this);
+
+        // TFE, 20261202: ctrl + drag is drawn by GeoHelper - rectangles below 3 pixels are clicks (plan 3a, K7)
+        setMapListener(new MapListener() {
+            @Override
+            public void areaSelected(final LatLon southWest, final LatLon northEast, final boolean shiftDown) {
+                selectGPXWaypointsInBoundingBox("",
+                        new BoundingBox(southWest.latitude(), southWest.longitude(),
+                                northEast.latitude() - southWest.latitude(), northEast.longitude() - southWest.longitude()),
+                        shiftDown);
+            }
+        });
 
         currentMarker = null;
         currentGPXRoute = null;
@@ -367,35 +382,42 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
     }
     
     public void initMap() {
+        myBaselayer.clear();
+        myBaselayer.addAll(MapLayerUsage.getInstance().getEnabledSortedBaselayer());
+        myOverlays.clear();
+        myOverlays.addAll(MapLayerUsage.getInstance().getEnabledSortedOverlays());
+
+        // TFE, 20261202: GeoHelper's map (plan 3a): zoom buttons top right, scale bottom left, coordinates top left
+        final IGeoCoordinate center = GPXEditorParameters.getInstance().getMapCenter();
         final MapConfig myMapConfig = new MapConfig(
-//                new ArrayList<>(Arrays.asList(MapLayerUsage.getInstance().getEnabledSortedBaselayer().get(0))),
-//                new ArrayList<>(Arrays.asList(MapLayerUsage.getInstance().getEnabledSortedOverlays().get(0))),
-//                new ZoomControlConfig(false, ControlPosition.TOP_RIGHT), 
-//                new ScaleControlConfig(false, ControlPosition.BOTTOM_LEFT, true),
-                MapLayerUsage.getInstance().getEnabledSortedBaselayer(), 
-                MapLayerUsage.getInstance().getEnabledSortedOverlays(), 
-                new ZoomControlConfig(true, ControlPosition.TOP_RIGHT), 
-                new ScaleControlConfig(true, ControlPosition.BOTTOM_LEFT, true),
-                GPXEditorParameters.getInstance().getMapCenter());
+                myBaselayer.stream().map(MapLayer::toGeoLayer).toList(),
+                myOverlays.stream().map(MapLayer::toGeoLayer).toList(),
+                new LatLon(center.getLatitude(), center.getLongitude()),
+                10,
+                40,
+                15,
+                ZoomControl.TOP_RIGHT,
+                EnumSet.of(MapFeature.COORDINATES));
 
         // TFE, 20261129: initMap() runs again after Preferences -> Import (GPXEditor.initialize): displayMap() loads a new
-        // page without our scripts - initialize() has to add them again
+        // page without our scripts - onMapCreated() adds them again
         isInitialized = false;
-        final CompletableFuture<Worker.State> cfMapLoadState = displayMap(myMapConfig);
-        cfMapLoadState.whenComplete((Worker.State workerState, Throwable u) -> {
+        final CompletableFuture<Void> cfMapLoadState = displayMap(myMapConfig);
+        cfMapLoadState.whenComplete((Void result, Throwable u) -> {
             // TFE, 20210219: things could also go wrong here...
             if (u != null) {
-                Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, null, u);
-            } else {
-                if (Worker.State.SUCCEEDED.equals(workerState)) {
-                    isLoaded = true;
-
-                    initialize();
-                } else {
-                    Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, null, "Map initialization failed!");
-                }
+                Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, "Map initialization failed!", u);
             }
         });
+    }
+
+    /**
+     * TFE, 20261202: GeoHelper has set up the page, the layers and the controls - now our scripts (plan 3a).
+     */
+    @Override
+    protected void onMapCreated() {
+        isLoaded = true;
+        initialize();
     }
     
     public void setEnable(final boolean enabled) {
@@ -426,14 +448,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
             // https://stackoverflow.com/a/73124798
             //execScript("var firebug=document.createElement('script');firebug.setAttribute('src','https://lupatec.eu/getfirebug/firebug-lite-compressed.js');document.body.appendChild(firebug);(function(){if(window.firebug.version){firebug.init();}else{setTimeout(arguments.callee);}})();void(firebug);");
         
-            window = (JSObject) execScript("window"); 
-            jscallback = new TrackMapCallback(this);
-            window.setMember("jscallback", jscallback);
-            // TFE, 20210116: support any console.log() calls from any loaded js
-            window.setMember("console", jscallback); // "console" object is now known to JavaScript
-            //execScript("jscallback.selectGPXWaypoints(\"Test\");");
-
-//            System.out.println(" Callback set: " + Instant.now());
+            // TFE, 20261202: "jscallback" and "console" are set by GeoHelper - with our TrackMapCallback (plan 3a, K3)
 
             addStyleFromPath(LEAFLET_PATH + "/leaflet" + MIN_EXT + ".css");
 
@@ -446,15 +461,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
 //            execScript("changeMapLayerUrl(1, \"https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=" + GPXEditorPreferences.OPENCYCLEMAP_API_KEY.getAsString() + "\");");
 
             Platform.runLater(() -> {
-                // support to show mouse coordinates
-                addStyleFromPath(LEAFLET_PATH + "/MousePosition/L.Control.MousePosition" + MIN_EXT + ".css");
-                addScriptFromPath(LEAFLET_PATH + "/MousePosition/L.Control.MousePosition" + MIN_EXT + ".js");
-                addScriptFromPath(LEAFLET_PATH + "/MousePosition" + MIN_EXT + ".js");
-
-                // support to show center coordinates
-                addStyleFromPath(LEAFLET_PATH + "/MapCenterCoord/L.Control.MapCenterCoord" + MIN_EXT + ".css");
-                addScriptFromPath(LEAFLET_PATH + "/MapCenterCoord/L.Control.MapCenterCoord" + MIN_EXT + ".js");
-                addScriptFromPath(LEAFLET_PATH + "/MapCenter" + MIN_EXT + ".js");
+                // TFE, 20261202: mouse and center coordinates come from GeoHelper (MapFeature.COORDINATES, plan 3a, K6)
 
                 // https://gist.github.com/clhenrick/6791bb9040a174cd93573f85028e97af
                 // https://github.com/hiasinho/Leaflet.vector-markers
@@ -524,9 +531,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 // geolocation not working in webview
 
                 // TFE, 2020820: support for images on maps
-                addScriptFromPath(LEAFLET_PATH + "/markercluster/leaflet.markercluster-src" + MIN_EXT + ".js");
-                addStyleFromPath(LEAFLET_PATH + "/markercluster/MarkerCluster" + MIN_EXT + ".css");
-                addStyleFromPath(LEAFLET_PATH + "/markercluster/MarkerCluster.Default" + MIN_EXT + ".css");
+                // TFE, 20261202: markercluster is loaded by GeoHelper (plan 3a)
                 addScriptFromPath(LEAFLET_PATH + "/PictureIcons" + MIN_EXT + ".js");
                 setPictureIconsButtonState(GPXEditorPreferences.SHOW_IMAGES_ON_MAP.getAsType());
 
@@ -602,26 +607,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 
 //                System.out.println("  Chartspane loaded: " + Instant.now());
 
-                // support drawing rectangle with mouse + cntrl
-                // http://www.naturalprogramming.com/javagui/javafx/DrawingRectanglesFX.java
-                getWebView().setOnMousePressed((MouseEvent event) -> {
-                    if(event.isControlDown()) {
-                        handleMouseCntrlPressed(event);
-                        event.consume();
-                    }
-                });
-                getWebView().setOnMouseDragged((MouseEvent event) -> {
-                    if(event.isControlDown()) {
-                        handleMouseCntrlDragged(event);
-                        event.consume();
-                    }
-                });
-                getWebView().setOnMouseReleased((MouseEvent event) -> {
-                    if(event.isControlDown()) {
-                        handleMouseCntrlReleased(event);
-                        event.consume();
-                    }
-                });
+                // TFE, 20261202: the rectangle of mouse + cntrl is drawn by GeoHelper - see setMapListener() in the
+                // constructor (plan 3a, K7)
 
                 // TODO: disable heatmap while dragging
     
@@ -709,81 +696,6 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
         GPXTrackviewer.getInstance().loadPreferences(GPXEditorPreferences.store());
     }
     
-    private void handleMouseCntrlPressed(final MouseEvent event) {
-        // if coords of rectangle: reset all and select fileWaypointsCount
-        if (selectRect != null) {
-            myMapPane.getChildren().remove(selectRect);
-            selectRect = null;
-        }
-        initSelectRectangle(event);
-    }
-    private void handleMouseCntrlDragged(final MouseEvent event) {
-        initSelectRectangle(event);
-        resizeSelectRectangle(event);
-    }
-    private void handleMouseCntrlReleased(final MouseEvent event) {
-        resizeSelectRectangle(event);
-
-        // if coords of map & rectangle: reset all and select fileWaypointsCount
-        if (selectRect != null) {
-            //System.out.println("selectRect: " + selectRect);
-            //System.out.println("meAsPane: " + meAsPane.getWidth() + ", " + meAsPane.getHeight());
-
-            final JSObject rectangle = (JSObject) execScript("getLatLngForRect(" + 
-                            Math.round(selectRect.getX()) + ", " + 
-                            Math.round(selectRect.getY()) + ", " + 
-                            Math.round(selectRect.getX() + selectRect.getWidth()) + ", " + 
-                            Math.round(selectRect.getY() + selectRect.getHeight()) + ");");
-            final Double startlat = (Double) rectangle.getSlot(0);
-            final Double startlng = (Double) rectangle.getSlot(1);
-            final Double endlat = (Double) rectangle.getSlot(2);
-            final Double endlng = (Double) rectangle.getSlot(3);
-            
-            final double minLat = Math.min(startlat, endlat);
-            final double maxLat = Math.max(startlat, endlat);
-            final double minLon = Math.min(startlng, endlng);
-            final double maxLon = Math.max(startlng, endlng);
-            
-            final BoundingBox selectBox = new BoundingBox(minLat, minLon, maxLat-minLat, maxLon-minLon);
-            //System.out.println("selectBox2: " + selectBox);
-            
-            selectGPXWaypointsInBoundingBox("", selectBox, event.isShiftDown());
-        }
-        
-        if (selectRect != null) {
-            myMapPane.getChildren().remove(selectRect);
-            selectRect = null;
-        }
-    }
-    private void initSelectRectangle(final MouseEvent event) {
-        if (selectRect == null) {
-            startPoint = myMapPane.screenToLocal(event.getScreenX(), event.getScreenY());
-            selectRect = new Rectangle(startPoint.getX(), startPoint.getY(), 0.01, 0.01);
-            selectRect.getStyleClass().add("selectRect");
-            myMapPane.getChildren().add(selectRect);
-        }
-    }
-    private void resizeSelectRectangle(final MouseEvent event) {
-        if (selectRect != null) {
-            // move & extend rectangle
-            final Point2D curPoint = myMapPane.screenToLocal(event.getScreenX(), event.getScreenY());
-            selectRect.setX(startPoint.getX());
-            selectRect.setY(startPoint.getY());
-            selectRect.setWidth(curPoint.getX() - startPoint.getX()) ;
-            selectRect.setHeight(curPoint.getY() - startPoint.getY()) ;
-
-            if ( selectRect.getWidth() < 0 ) {
-                selectRect.setWidth( - selectRect.getWidth() ) ;
-                selectRect.setX( startPoint.getX() - selectRect.getWidth() ) ;
-            }
-
-            if ( selectRect.getHeight() < 0 ) {
-                selectRect.setHeight( - selectRect.getHeight() ) ;
-                selectRect.setY( startPoint.getY() - selectRect.getHeight() ) ;
-            }
-        }
-    }
-
     private void createContextMenu() {
         // https://stackoverflow.com/questions/27047447/customized-context-menu-on-javafx-webview-webengine
         final ContextMenu contextMenu = new ContextMenu();
@@ -1967,7 +1879,160 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
         
         updateMarker(layer, point, StringEscapeUtils.escapeEcmaScript(markerTitle), marker);
     }
-    
+
+    // TFE, 20261202: methods of the former map base of GPXEditor - unchanged until plan 3b moves markers and tracks to the
+    // id based API of GeoHelper
+
+    /**
+     * Sets a marker at the specified geographical position.
+     *
+     * @param position marker position
+     * @param title marker title shown in tooltip (pass empty string when tooltip not needed)
+     * @param marker marker to set
+     * @param zIndexOffset zIndexOffset (higher number means on top)
+     * @return variable name of the created marker
+     */
+    private String addMarker(final LatLonElev position, final String title, final IMarker marker, final int zIndexOffset) {
+        final String varName = String.format(Locale.US, "marker%d", mapVarNameSuffix++);
+
+        final String cmdString =
+                String.format(Locale.US, "var %s = L.marker([%f, %f], {title: '%s', icon: %s, zIndexOffset: %d}).addTo(myMap);",
+                        varName, position.getLatitude(), position.getLongitude(), title, marker.getIconName(), zIndexOffset);
+        execScript(cmdString);
+
+        return varName;
+    }
+
+    /**
+     * Moves the existing marker specified by the variable name to the new geographical position.
+     *
+     * @param markerName variable name of the marker
+     * @param position new marker position
+     */
+    private void moveMarker(final String markerName, final LatLonElev position) {
+        final String cmdString = String.format(Locale.US, "%s.setLatLng([%f, %f]);", markerName, position.getLatitude(), position.getLongitude());
+        execScript(cmdString);
+    }
+
+    /**
+     * Updates the existing marker specified by the variable name to show the new icon at the new position.
+     *
+     * @param markerName variable name of the marker
+     * @param position new marker position
+     * @param title marker title shown in tooltip (pass empty string when tooltip not needed)
+     * @param marker new marker icon
+     */
+    private void updateMarker(final String markerName, final LatLonElev position, final String title, final IMarker marker) {
+        moveMarker(markerName, position);
+
+        final StringBuilder mapCmd = new StringBuilder();
+
+        // title is the popup tooltip...
+        // https://gis.stackexchange.com/a/141557 - marker._popup.setContent('something else')
+        // TODO: doesn't change anything
+        mapCmd.append(String.format(Locale.US, "%s.setTooltipContent('%s');", markerName, title));
+        mapCmd.append(String.format(Locale.US, "%s.setPopupContent('%s');", markerName, title));
+
+        mapCmd.append(String.format(Locale.US, "%s.setIcon(%s);", markerName, marker.getIconName()));
+
+        execScript(mapCmd.toString());
+    }
+
+    /**
+     * Removes the existing marker specified by the variable name.
+     *
+     * @param markerName variable name of the marker
+     */
+    private void removeMarker(final String markerName) {
+        final String cmdString = String.format(Locale.US, "myMap.removeLayer(%s);", markerName);
+        execScript(cmdString);
+    }
+
+    /**
+     * Draws a track path along the specified positions.
+     *
+     * @param positions list of track positions
+     * @param color color of track
+     * @param weight weight of track (width in pixels)
+     * @param opacity opacity of track
+     * @param linecap linecap to be used for track
+     * @param fitBounds should map.fitBounds be called after adding track
+     * @return variable name of the created track
+     */
+    private String addTrack(
+            final List<LatLonElev> positions,
+            final String color,
+            final String weight,
+            final String opacity,
+            final String linecap,
+            final boolean fitBounds) {
+        final String varName = String.format(Locale.US, "track%d", mapVarNameSuffix++);
+
+        final String jsPositions = positions.stream().map((t) -> {
+            return String.format(Locale.US, "    [%f, %f]", t.getLatitude(), t.getLongitude());
+        }).collect( Collectors.joining( ", \n" ) );
+
+        String cmdString =
+                String.format(Locale.US, "var %s = L.polyline([%s], {color: '%s', weight: %s, opacity: %s, lineCap: '%s'}).addTo(myMap);",
+                        varName, jsPositions, color, weight, opacity, linecap);
+        execScript(cmdString);
+
+        if (fitBounds) {
+            cmdString = String.format(Locale.US, "myMap.fitBounds(%s.getBounds());", varName);
+            execScript(cmdString);
+        }
+
+        return varName;
+    }
+
+    /**
+     * Remove all current markers and tracks from the displayed map.
+     */
+    private void clearMarkersAndTracks() {
+        final String cmdString = "for (i in myMap._layers) {\n    if (myMap._layers[i] instanceof L.Marker || myMap._layers[i] instanceof L.Path) {\n        myMap.removeLayer(myMap._layers[i]);\n   }\n}";
+        execScript(cmdString);
+    }
+
+    /**
+     * Makes a PNG known to the page as icon for markers.
+     *
+     * @param iconName JavaScript variable of the icon
+     * @param iconSize size of the icon, e.g. "24" - selects CustomIcon24 of TrackMarker.js
+     * @param base64data the PNG as base64
+     */
+    void addPNGIcon(final String iconName, final String iconSize, final String base64data) {
+        final String cmdString =
+                String.format(Locale.US, "var url = \"data:image/png;base64,%s\";\nvar %s = new CustomIcon%s({iconUrl: url});",
+                        base64data, iconName, iconSize);
+        execScript(cmdString);
+    }
+
+    /**
+     * Pans the map to the specified geographical center position - animated.
+     *
+     * @param latitude map latitude position
+     * @param longitude map longitude position
+     */
+    public void panTo(final double latitude, final double longitude) {
+        final String cmdString = String.format(Locale.US, "myMap.panTo([%f, %f]);", latitude, longitude);
+        execScript(cmdString);
+    }
+
+    // a script of GPXEditor from its resources, e.g. "/leaflet/MapHelper.min.js"
+    private void addScriptFromPath(final String scriptpath) {
+        runScript(TrackMap.class, scriptpath);
+    }
+
+    // a style sheet of GPXEditor from its resources, e.g. "/leaflet/leaflet.min.css"
+    private void addStyleFromPath(final String stylepath) {
+        addStyle(TrackMap.class, stylepath);
+    }
+
+    // the base layers given to the map - same order as in its layer control
+    private List<MapLayer> getBaselayer() {
+        return myBaselayer;
+    }
+
     public IGeoCoordinate getMapCenter() {
         return new LatLonElev(mapBounds.getCenterX(), mapBounds.getCenterY());
     }

@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2014ff Thomas Feuster
  * All rights reserved.
- *
+ * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * 1. Redistributions of source code must retain the above copyright
@@ -11,7 +11,7 @@
  *    documentation and/or other materials provided with the distribution.
  * 3. The name of the author may not be used to endorse or promote products
  *    derived from this software without specific prior written permission.
- *
+ * 
  * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
  * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
  * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
@@ -141,6 +141,35 @@ public class TestMapLayerDefaults {
         Assertions.assertEquals(expected.getLayerType(), actual.getLayerType());
         Assertions.assertEquals(expected.getZIndex(), actual.getZIndex());
         Assertions.assertEquals(expected.getTileLayerClass(), actual.getTileLayerClass());
+    }
+
+    /**
+     * The layers of GPXEditor go to GeoHelper's map with all their values (plan 3a, task 6).
+     */
+    @Test
+    public void toGeoLayerKeepsValues() {
+        final List<MapLayer> all = new java.util.ArrayList<>(MapLayer.getDefaultBaselayer());
+        all.addAll(MapLayer.getDefaultOverlays());
+        for (MapLayer layer : all) {
+            final tf.geo.map.MapLayer geo = layer.toGeoLayer();
+            Assertions.assertEquals(layer.getName(), geo.name());
+            Assertions.assertEquals(layer.getURL(), geo.url(), layer.getName());
+            Assertions.assertEquals(layer.getAPIKey(), geo.apiKey(), layer.getName());
+            Assertions.assertEquals(layer.getMinZoom(), geo.minZoom(), layer.getName());
+            Assertions.assertEquals(layer.getMaxZoom(), geo.maxZoom(), layer.getName());
+            Assertions.assertEquals(layer.getAttribution(), geo.attribution(), layer.getName());
+            Assertions.assertEquals(layer.getZIndex(), geo.zIndex(), layer.getName());
+            Assertions.assertEquals(layer.getTileLayerClass().name(), geo.tileLayerClass().name(), layer.getName());
+            Assertions.assertEquals(MapLayer.LayerType.BASELAYER.equals(layer.getLayerType())
+                    ? tf.geo.map.MapLayer.LayerType.BASE : tf.geo.map.MapLayer.LayerType.OVERLAY, geo.type(), layer.getName());
+        }
+        // a changed value (e.g. the API key from the preferences) goes along
+        final MapLayer own = new MapLayer(MapLayer.LayerType.OVERLAY);
+        own.setAPIKey("key");
+        own.setZIndex(120);
+        Assertions.assertEquals("key", own.toGeoLayer().apiKey());
+        Assertions.assertEquals(120, own.toGeoLayer().zIndex());
+        Assertions.assertEquals(tf.geo.map.MapLayer.LayerType.OVERLAY, own.toGeoLayer().type());
     }
 
     /**

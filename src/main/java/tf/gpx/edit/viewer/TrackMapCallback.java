@@ -28,22 +28,31 @@ package tf.gpx.edit.viewer;
 import java.util.ArrayList;
 import java.util.List;
 import javafx.geometry.BoundingBox;
+import tf.geo.map.MapCallback;
 import tf.gpx.edit.helper.LatLonElev;
 
 /**
  * Callback from JS used in TrackMap.
- * 
+ * TFE, 20261202: "jscallback" and "console" of GeoHelper's map page - GeoHelper's own callbacks plus the ones of the
+ * scripts of GPXEditor (plan 3a, K3).
+ *
  * @author thomas
  */
-public class TrackMapCallback {
+public class TrackMapCallback extends MapCallback {
     // call back for jscallback :-)
-    private final TrackMap myTrackMap;
+    private TrackMap myTrackMap;
 
-    private TrackMapCallback() {
-        myTrackMap = null;
+    /**
+     * Created before the map it calls back - see {@link #setTrackMap(TrackMap)}.
+     */
+    public TrackMapCallback() {
+        super();
     }
 
-    public TrackMapCallback(final TrackMap trackMap) {
+    /**
+     * @param trackMap the map whose scripts call back
+     */
+    void setTrackMap(final TrackMap trackMap) {
         myTrackMap = trackMap;
     }
 
@@ -74,11 +83,13 @@ public class TrackMapCallback {
         myTrackMap.updateGPXRoute(route, latlongs);
     }
 
+    @Override
     public void log(final String output) {
         System.out.println(output);
     }
 
-    public void error(String text) {
+    @Override
+    public void error(final String text) {
         System.err.println(text);
     }
 

@@ -359,6 +359,8 @@ tasks.withType(Test).configureEach {
 
 def offlineCheck = providers.gradleProperty('offlineCheck').isPresent()
 tasks.named('test', Test) {
+    // no map tiles from the network (GeoHelper 1.1, plan 3a, K11) - not for onlineTest
+    systemProperty 'tf.geo.map.offlineTiles', 'true'
     useJUnitPlatform {
         if (!testsFiltered) {
             excludeTags 'UI', 'Online'
@@ -406,6 +408,8 @@ def configureUiTests = { Test task ->
     // with the configuration cache Gradle runs tasks of one project in parallel - the unit tests and the UI tests share
     // the preferences node tf/gpx/edit/test, the unit tests come first
     task.mustRunAfter 'test'
+    // no map tiles from the network (GeoHelper 1.1, plan 3a, K11)
+    task.systemProperty 'tf.geo.map.offlineTiles', 'true'
     // a test passing in the second attempt makes the run green - it is listed in the report as flaky
     task.retry {
         maxRetries = 1

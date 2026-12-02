@@ -21,13 +21,13 @@ So it was time to start a new self-learning project. And here you see the result
 * Note on Java 11: There is a version of controlsfx for Java9 and later. Together with various tweaks to build.gradle this now also runs under Java 11. See e.g. https://github.com/kelemen/netbeans-gradle-project/issues/403 an some of the discussion that where required to get there...
 * Note on Java 10: This code itself requires only small changes in TooltipHelper to run under Java 10. However, on of the controlsfx I'm using (RangeSlider) doesn't work with Java 10 out of the box. So for now its Java 8. Until either controlsfx gets fixed or I manage to find a replacement for RangeSlider...
 
-* Note on building GPXEditor: it needs my libraries [JavaHelper](https://github.com/ThomasDaheim/JavaHelper) and [GeoHelper](https://github.com/ThomasDaheim/GeoHelper) 1.1 (elevation from SRTM files and openrouteservice, places for "What is here?" from Mapbox or GeoNames) and [ExifToolHelper](https://github.com/ThomasDaheim/ExifToolHelper) 1.1 (ExifTool for MakeImageJSON), all shared with [GeoTagger](https://github.com/ThomasDaheim/GeoTagger), in the local maven repository - build them first with "gradlew build".
+* Note on building GPXEditor: it needs my libraries [JavaHelper](https://github.com/ThomasDaheim/JavaHelper) and [GeoHelper](https://github.com/ThomasDaheim/GeoHelper) 1.1 (the map: Leaflet page, base layers and overlays, layer catalog, coordinates, ctrl + drag selection - GPXEditor adds its own scripts on top; elevation from SRTM files and openrouteservice, places for "What is here?" from Mapbox or GeoNames) and [ExifToolHelper](https://github.com/ThomasDaheim/ExifToolHelper) 1.1 (ExifTool for MakeImageJSON), all shared with [GeoTagger](https://github.com/ThomasDaheim/GeoTagger), in the local maven repository - build them first with "gradlew build".
 
 * Note on running GPXEditor: GPXEditor needs a number of --add-modules and --add-exports JVM options (see build.gradle). Use "gradlew installDist" and start GPXEditor with the generated scripts under build/install/GPXEditor/bin - they contain all required options.
 
 * Note on Windows exe: "gradlew jpackageImage" creates a portable folder build/jpackage/image/GPXEditor with GPXEditor.exe and its own Java runtime incl. JavaFX - no installed Java required. "gradlew jpackageInstaller" additionally creates an installer build/jpackage/installer/GPXEditor-&lt;version&gt;.exe (requires WiX Toolset 3). The JavaFX jmods are downloaded once from gluonhq.com.
 
-* Note on tests: "gradlew test" (part of "gradlew build") runs all tests that work offline and without windows. "gradlew onlineTest" runs the tests that need the internet (openrouteservice, Mapbox, SRTM downloads) - they need the API keys in their own preferences node (tf/gpx/edit/online). All other tests use the preferences node tf/gpx/edit/test - your settings stay untouched. Details in the section "Tests" of build.gradle.
+* Note on tests: "gradlew test" (part of "gradlew build") runs all tests that work offline and without windows. "gradlew onlineTest" runs the tests that need the internet (openrouteservice, Mapbox, SRTM downloads) - they need the API keys in their own preferences node (tf/gpx/edit/online). All other tests use the preferences node tf/gpx/edit/test - your settings stay untouched. Details in the section "Tests" of build.gradle. The tests show empty map tiles instead of loading them from the network (system property tf.geo.map.offlineTiles of GeoHelper).
 
 * Note on height data files: There are a number of data files with height data available that can be used. GPXEditor can read SRTM files (*.hgt) for both 3 and 1 arsec resolution. A comparison of available datasets can be found under https://www.gpsvisualizer.com/elevation with links to download the required files.
 
@@ -463,9 +463,8 @@ Other things used internally:
 
 * heatmap: https://github.com/HanSolo/FxHeatMap
 
-* leaflet 1.8.0: https://leafletjs.com/ <- 1.94. is not working with recent JavaFX versions (>= 20). Leads to flickering of tiles.
-* leaflet.MapCenterCoord: https://github.com/xguaita/Leaflet.MapCenterCoord
-* leaflet.MousePosition: https://github.com/ardhi/Leaflet.MousePosition
+* leaflet 1.8.0: https://leafletjs.com/ <- 1.94. is not working with recent JavaFX versions (>= 20). Leads to flickering of tiles. Since 6.0 Leaflet, leaflet.color-markers, leaflet.markercluster and the QuadKey layer come with GeoHelper.
+* leaflet.MapCenterCoord: https://github.com/xguaita/Leaflet.MapCenterCoord and leaflet.MousePosition: https://github.com/ardhi/Leaflet.MousePosition - until 5.x, since 6.0 the coordinates come from GeoHelper
 * leaflet.draw: https://github.com/Leaflet/Leaflet.draw
 * leaflet.easybutton: https://github.com/CliffCloud/Leaflet.EasyButton
 * leaflet.editable: https://github.com/Leaflet/Leaflet.Editable

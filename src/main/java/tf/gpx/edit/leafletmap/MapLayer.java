@@ -136,29 +136,21 @@ public class MapLayer {
     
     private boolean additional;
     
-    private MapLayer(
-            final LayerType layertype,
-            final String name, 
-            final String url, 
-            final String apikey, 
-            final int minzoom, 
-            final int maxzoom, 
-            final String attribution, 
-            final int zIndex,
-            final TileLayerClass layerclass) {
+    // TFE, 20261202: a standard layer from the catalog of GeoHelper (plan 3a) - its key is its name
+    private MapLayer(final tf.geo.map.MapLayer geoLayer) {
         super();
 
-        myName = name;
-        myKey = name;
-        myURL = url;
-        myAPIKey = apikey;
-        myMinZoom = minzoom;
-        myMaxZoom = maxzoom;
-        myAttribution = attribution;
-        myLayerType = layertype;
-        myZIndex = zIndex;
-        myTileLayerClass = layerclass;
-        
+        myName = geoLayer.name();
+        myKey = geoLayer.name();
+        myURL = geoLayer.url();
+        myAPIKey = geoLayer.apiKey();
+        myMinZoom = geoLayer.minZoom();
+        myMaxZoom = geoLayer.maxZoom();
+        myAttribution = geoLayer.attribution();
+        myLayerType = tf.geo.map.MapLayer.LayerType.BASE.equals(geoLayer.type()) ? LayerType.BASELAYER : LayerType.OVERLAY;
+        myZIndex = geoLayer.zIndex();
+        myTileLayerClass = TileLayerClass.valueOf(geoLayer.tileLayerClass().name());
+
         additional = false;
     }
 
@@ -333,241 +325,44 @@ public class MapLayer {
         MapLayerUsage.getInstance().setLayerEnabled(this, enabled);
     }
     
-    public String getJSCode() {
-        final StringBuilder result = new StringBuilder();
-
-        result.append("new ");
-        result.append(myTileLayerClass.getTileLayerClass());
-        result.append("('");
-        result.append(myURL);
-        result.append(myAPIKey);
-        result.append("', {\n");
-        
-        for (String opt : myTileLayerClass.getOptions()) {
-            if (!opt.isEmpty()) {
-                result.append("    ").append(opt);
-                result.append(",\n");
-            }
-        }
-
-        result.append("    maxZoom: ");
-        result.append(MAX_ZOOM);
-        result.append(",\n");
-
-        result.append("    maxNativeZoom: ");
-        result.append(myMaxZoom);
-        result.append(",\n");
-
-        result.append("    minZoom: ");
-        result.append(myMinZoom);
-        result.append(",\n");
-
-        result.append("    attribution: '");
-        result.append(myAttribution);
-        result.append("'\n");
-
-        // no ";" - might be used in some complex js statement
-        result.append("})");
-        
-        return result.toString();
+    /**
+     * TFE, 20261202: the layer as shown by GeoHelper's map (plan 3a) - GeoHelper creates the Leaflet layer.
+     *
+     * @return the current values of this layer, e.g. with the API key of the preferences
+     */
+    public tf.geo.map.MapLayer toGeoLayer() {
+        return new tf.geo.map.MapLayer(
+                myName,
+                myURL,
+                myAPIKey,
+                myMinZoom,
+                myMaxZoom,
+                myAttribution,
+                tf.geo.map.MapLayer.TileLayerClass.valueOf(myTileLayerClass.name()),
+                LayerType.BASELAYER.equals(myLayerType) ? tf.geo.map.MapLayer.LayerType.BASE : tf.geo.map.MapLayer.LayerType.OVERLAY,
+                myZIndex);
     }
 
     // and here are all our know layers...
-    
-    // baselayers
-    public static MapLayer OPENCYCLEMAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "OpenCycleMap", 
-                    "https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; OpenCycleMap, Map data &copy; OpenStreetMap contributors", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer MAPBOX = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "MapBox", 
-//                    "https://api.tiles.mapbox.com/v4/mapbox.streets/{z}/{x}/{y}.png?access_token=",
-                    "https://api.mapbox.com/styles/v1/mapbox/outdoors-v11/tiles/{z}/{x}/{y}?access_token=", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data &copy; OpenStreetMap contributors, Imagery &copy; Mapbox", 
-                    0,
-                    TileLayerClass.MAPBOX);
-    
-    public static MapLayer MAPBOX_SATELLITE = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "MapBox Satellite", 
-//                    "https://api.tiles.mapbox.com/v4/mapbox.streets/{z}/{x}/{y}.png?access_token=",
-                    "https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v11/tiles/{z}/{x}/{y}?access_token=", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data &copy; OpenStreetMap contributors, Imagery &copy; Mapbox", 
-                    0,
-                    TileLayerClass.MAPBOX);
-    
-    public static MapLayer OPENSTREETMAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "OpenStreetMap", 
-                    "http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data &copy; OpenStreetMap and contributors", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer SATELITTE = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Satellite Esri", 
-                    "http://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; Esri, DigitalGlobe, GeoEye, i-cubed, USDA FSA, USGS, AEX, Getmapping, Aerogrid, IGN, IGP, swisstopo and the GIS User Community", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer GOOGLE_TERRAIN = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Google Terrain", 
-                    "http://mt0.google.com/vt/lyrs=p&x={x}&y={y}&z={z}", 
-                    "", 
-                    0, 
-                    21, 
-                    "Map tiles from Google", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer GOOGLE_HYBRID = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Google Hybrid", 
-                    "http://mt0.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", 
-                    "", 
-                    0, 
-                    21, 
-                    "Map tiles from Google", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer GOOGLE_AERIAL = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Google Aerial", 
-                    "http://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", 
-                    "", 
-                    0, 
-                    21, 
-                    "Map tiles from Google", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer GOOGLE_ROADMAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Google Roadmap", 
-                    "http://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", 
-                    "", 
-                    0, 
-                    21, 
-                    "Map tiles from Google", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer BING = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Bing Maps", 
-                    "https://ecn.t{s}.tiles.virtualearth.net/tiles/r{q}?g=864&mkt=en-gb&lbl=l1&stl=h&shading=hill&n=z", 
-                    "", 
-                    3, 
-                    20, 
-                    "Bing - map data copyright Microsoft and its suppliers", 
-                    0,
-                    TileLayerClass.QUADKEY);
-    
-    public static MapLayer BING_AERIAL = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Bing Aerial", 
-                    "https://ecn.t{s}.tiles.virtualearth.net/tiles/a{q}?g=737&n=z", 
-                    "", 
-                    3, 
-                    20, 
-                    "Bing - map data copyright Microsoft and its suppliers", 
-                    0,
-                    TileLayerClass.QUADKEY);
-    
-    public static MapLayer OPENTOPOMAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "OpenTopoMap", 
-                    "https://opentopomap.org/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    17, 
-                    "Map data: &copy; OpenTopoMap.org", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer DE_TOPOPLUSOPEN = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "DE: TopPlusOpen", 
-                    "http://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data: &copy; geodatenzentrum.de", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer ES_TOPOIGN = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "ES: Topo (IGN)", 
-                    "http://www.ign.es/wmts/mapa-raster?service=WMTS&request=GetTile&version=1.0.0&format=image/jpeg&layer=MTN&tilematrixset=GoogleMapsCompatible&style=default&tilematrix={z}&tilerow={y}&tilecol={x}", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data: &copy; IGN.es", 
-                    0,
-                    TileLayerClass.STANDARD);
+    // TFE, 20261202: values from the catalog of GeoHelper (plan 3a, K5) - shared with GeoTagger; key = name as before
 
-    public static MapLayer HIKE_BIKE_MAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "Hike & Bike Map", 
-                    "http://{s}.tiles.wmflabs.org/hikebike/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; HikeBikeMap.org, Map data &copy; OpenStreetMap and contributors", 
-                    0,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer MTB_MAP = 
-            new MapLayer(
-                    LayerType.BASELAYER, 
-                    "MTB Map", 
-                    "http://tile.mtbmap.cz/mtbmap_tiles/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; OpenStreetMap and USGS", 
-                    0,
-                    TileLayerClass.STANDARD);
+    // baselayers
+    public static MapLayer OPENCYCLEMAP = new MapLayer(tf.geo.map.MapLayer.OPENCYCLEMAP);
+    public static MapLayer MAPBOX = new MapLayer(tf.geo.map.MapLayer.MAPBOX);
+    public static MapLayer MAPBOX_SATELLITE = new MapLayer(tf.geo.map.MapLayer.MAPBOX_SATELLITE);
+    public static MapLayer OPENSTREETMAP = new MapLayer(tf.geo.map.MapLayer.OPENSTREETMAP);
+    public static MapLayer SATELITTE = new MapLayer(tf.geo.map.MapLayer.SATELLITE_ESRI);
+    public static MapLayer GOOGLE_TERRAIN = new MapLayer(tf.geo.map.MapLayer.GOOGLE_TERRAIN);
+    public static MapLayer GOOGLE_HYBRID = new MapLayer(tf.geo.map.MapLayer.GOOGLE_HYBRID);
+    public static MapLayer GOOGLE_AERIAL = new MapLayer(tf.geo.map.MapLayer.GOOGLE_AERIAL);
+    public static MapLayer GOOGLE_ROADMAP = new MapLayer(tf.geo.map.MapLayer.GOOGLE_ROADMAP);
+    public static MapLayer BING = new MapLayer(tf.geo.map.MapLayer.BING);
+    public static MapLayer BING_AERIAL = new MapLayer(tf.geo.map.MapLayer.BING_AERIAL);
+    public static MapLayer OPENTOPOMAP = new MapLayer(tf.geo.map.MapLayer.OPENTOPOMAP);
+    public static MapLayer DE_TOPOPLUSOPEN = new MapLayer(tf.geo.map.MapLayer.DE_TOPOPLUSOPEN);
+    public static MapLayer ES_TOPOIGN = new MapLayer(tf.geo.map.MapLayer.ES_TOPOIGN);
+    public static MapLayer HIKE_BIKE_MAP = new MapLayer(tf.geo.map.MapLayer.HIKE_BIKE_MAP);
+    public static MapLayer MTB_MAP = new MapLayer(tf.geo.map.MapLayer.MTB_MAP);
     
     // TODO: make observable list
     private static final List<MapLayer> myBaselayer = new ArrayList<>(
@@ -594,103 +389,14 @@ public class MapLayer {
     }
     
     // overlays
-
-    public static MapLayer CONTOUR_LINES = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Contour Lines", 
-                    "https://maps.heigit.org/openmapsurfer/tiles/asterc/webmercator/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "Imagery from GIScience Research Group @ University of Heidelberg | Map data ASTER GDEM", 
-                    90,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer HILL_SHADING = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Hill Shading", 
-                    "https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; OpenStreetMap", 
-                    91,
-                    TileLayerClass.STANDARD);
-    
-    public static MapLayer HIKING_TRAILS = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Hiking Trails", 
-                    "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; http://waymarkedtrails.org, Sarah Hoffmann (CC-BY-SA)", 
-                    100,
-                    TileLayerClass.STANDARD);
-
-    public static MapLayer CYCLING_TRAILS = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Cycling Trails", 
-                    "https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; http://waymarkedtrails.org, Sarah Hoffmann (CC-BY-SA)", 
-                    101,
-                    TileLayerClass.STANDARD);
-
-    public static MapLayer MTB_TRAILS = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "MTB Trails", 
-                    "https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; http://waymarkedtrails.org, Sarah Hoffmann (CC-BY-SA)", 
-                    102,
-                    TileLayerClass.STANDARD);
-
-    public static MapLayer SLOPE_TRAILS = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Slopes", 
-                    "https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "&copy; http://waymarkedtrails.org, Sarah Hoffmann (CC-BY-SA)", 
-                    103,
-                    TileLayerClass.STANDARD);
-
-    // TFE, 20220814: doesn't exist anymore...
-//    public static MapLayer ROADS_AND_LABELS = 
-//            new MapLayer(
-//                    LayerType.OVERLAY, 
-//                    "Roads and Labels", 
-//                    "https://{s}.tile.openstreetmap.se/hydda/roads_and_labels/{z}/{x}/{y}.png", 
-//                    "", 
-//                    0, 
-//                    18, 
-//                    "Tiles courtesy of OpenStreetMap Sweden &mdash; Map data &copy; OpenStreetMap contributors", 
-//                    98,
-//                    TileLayerClass.STANDARD);
-
-    public static MapLayer RAILWAY_LINES = 
-            new MapLayer(
-                    LayerType.OVERLAY, 
-                    "Railways", 
-                    "https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png", 
-                    "", 
-                    0, 
-                    18, 
-                    "Map data: &copy; OpenStreetMap contributors | Map style: &copy; OpenRailwayMap (CC-BY-SA)", 
-                    99,
-                    TileLayerClass.STANDARD);
+    public static MapLayer CONTOUR_LINES = new MapLayer(tf.geo.map.MapLayer.CONTOUR_LINES);
+    public static MapLayer HILL_SHADING = new MapLayer(tf.geo.map.MapLayer.HILL_SHADING);
+    public static MapLayer HIKING_TRAILS = new MapLayer(tf.geo.map.MapLayer.HIKING_TRAILS);
+    public static MapLayer CYCLING_TRAILS = new MapLayer(tf.geo.map.MapLayer.CYCLING_TRAILS);
+    public static MapLayer MTB_TRAILS = new MapLayer(tf.geo.map.MapLayer.MTB_TRAILS);
+    public static MapLayer SLOPE_TRAILS = new MapLayer(tf.geo.map.MapLayer.SLOPE_TRAILS);
+    // TFE, 20220814: "Roads and Labels" (tile.openstreetmap.se/hydda) doesn't exist anymore...
+    public static MapLayer RAILWAY_LINES = new MapLayer(tf.geo.map.MapLayer.RAILWAY_LINES);
 
     // TODO: make observable list
     private static final List<MapLayer> myOverlays = new ArrayList<>(

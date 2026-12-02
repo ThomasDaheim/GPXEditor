@@ -39,26 +39,7 @@ myMap.options.renderer = L.canvas();
  * 
  */
 
-// disable drag & zoom for events with control key
-function disableCntrlDrag(e) {
-    if (e.originalEvent.ctrlKey) {
-        myMap.dragging.disable();
-        myMap.boxZoom.disable();
-    }    
-} 
-
-// enable drag & zoom for events with control key
-function enableCntrlDrag(e) {
-    if (e.originalEvent.ctrlKey) {
-        myMap.dragging.enable();
-        myMap.boxZoom.enable();
-    }    
-} 
-
-// disable on cntrl mouse down
-myMap.on('mousedown', disableCntrlDrag);
-// disable on cntrl mouse up
-myMap.on('mouseup', enableCntrlDrag);
+// TFE, 20261202: ctrl + drag (no dragging, no box zoom meanwhile) is done by GeoHelper's GeoMap.js (plan 3a, K7)
 
 // TFE, 20181124
 // add callbacks for map move or zoom that send bounds back to java
@@ -283,20 +264,9 @@ function setTitle(layer, title) {
 /*
  * convert pixel coordinates into latlng
  */
-function getLatLngForPoint(x, y) {
-    var point = L.point(x, y);
-    // take pane & zoom into account when transforming - therefore containerPointToLatLng and not layerPointToLatLng
-    var latlng = myMap.containerPointToLatLng(point);
-    return [latlng.lat, latlng.lng];
-}
+// TFE, 20261202: getLatLngForPoint and getPointForLatLng come from GeoHelper's GeoMap.js (plan 3a, K6)
 function getLatLngForRect(startx, starty, endx, endy) {
     return getLatLngForPoint(startx, starty).concat(getLatLngForPoint(endx, endy));
-}
-function getPointForLatLng(lat, lng) {
-    var latlng = L.latLng(lat, lng);
-    // take pane & zoom into account when transforming - therefore latLngToContainerPoint and not latLngToLayerPoint
-    var point = myMap.latLngToContainerPoint(latlng);
-    return [point.x, point.y];
 }
 function getPointsForLatLngs(latLngs) {
     var points = [];

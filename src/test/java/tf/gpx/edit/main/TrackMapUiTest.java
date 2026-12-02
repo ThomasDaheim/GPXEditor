@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2014ff Thomas Feuster
  * All rights reserved.
- *
+ * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * 1. Redistributions of source code must retain the above copyright
@@ -11,7 +11,7 @@
  *    documentation and/or other materials provided with the distribution.
  * 3. The name of the author may not be used to endorse or promote products
  *    derived from this software without specific prior written permission.
- *
+ * 
  * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
  * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
  * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
@@ -327,10 +327,13 @@ public class TrackMapUiTest {
         Assertions.assertEquals(0, countLayers("l instanceof L.CircleMarker"));
     }
 
+    // x / y of a new MouseEvent are scene coordinates - delivered to the WebView they become local ones; screen
+    // coordinates as well, the former map base of GPXEditor used them
     private static void fireMouse(final javafx.event.EventType<MouseEvent> type, final Point2D local, final boolean ctrl) {
         final WebView view = webView();
+        final Point2D scene = view.localToScene(local);
         final Point2D screen = view.localToScreen(local);
-        final MouseEvent event = new MouseEvent(type, local.getX(), local.getY(), screen.getX(), screen.getY(), MouseButton.PRIMARY, 1,
+        final MouseEvent event = new MouseEvent(type, scene.getX(), scene.getY(), screen.getX(), screen.getY(), MouseButton.PRIMARY, 1,
                 false, ctrl, false, false, true, false, false, false, false, false, null);
         Event.fireEvent(view, event);
     }
@@ -361,14 +364,15 @@ public class TrackMapUiTest {
         waitFor("lines on the map", () -> polylines() == 4);
 
         // around the first segment (lon 11.00) only
-        final Point2D upperLeft = pointOf(47.0005 + SEGMENT_POINTS * 0.001, 10.9985);
+        final double north = 47.0005 + SEGMENT_POINTS * 0.001;
+        drag(robot, pointOf(north, 10.9985), pointOf(46.9995, 11.0015), false);
+        Assertions.assertEquals(0, countLayers("l instanceof L.CircleMarker"));
+
+        // without ctrl the map has moved - the rectangle is where the segment is now
+        final Point2D upperLeft = pointOf(north, 10.9985);
         final Point2D lowerRight = pointOf(46.9995, 11.0015);
         Assertions.assertTrue(lowerRight.getX() - upperLeft.getX() >= 3 && lowerRight.getY() - upperLeft.getY() >= 3,
                 "rectangle " + upperLeft + " - " + lowerRight);
-
-        drag(robot, upperLeft, lowerRight, false);
-        Assertions.assertEquals(0, countLayers("l instanceof L.CircleMarker"));
-
         drag(robot, upperLeft, lowerRight, true);
         waitFor("selected points", () -> countLayers("l instanceof L.CircleMarker") == SEGMENT_POINTS);
 
@@ -385,8 +389,10 @@ public class TrackMapUiTest {
         show(robot, controller, file);
         waitFor("lines on the map", () -> polylines() == 4);
 
-        final String marker = jsString("Object.keys(window).filter(function(k) { var m = window[k];"
-                + " return m instanceof L.Marker && myMap.hasLayer(m) && m.getLatLng().lat === 47.005 && m.getLatLng().lng === 10.995; })[0]");
+        // some properties of window can't be read (e.g. localStorage of a page in a jar)
+        final String marker = jsString("Object.keys(window).filter(function(k) { try { var m = window[k];"
+                + " return m instanceof L.Marker && myMap.hasLayer(m) && m.getLatLng().lat === 47.005 && m.getLatLng().lng === 10.995;"
+                + " } catch (e) { return false; } })[0]");
         js("jscallback.moveMarker('" + marker + "', 47.005, 10.995, 47.5, 11.5);");
         WaitForAsyncUtils.waitForFxEvents();
 
@@ -428,8 +434,9 @@ public class TrackMapUiTest {
         UiTestSupport.waitUntilStarted(manager);
         final Point2D center = new Point2D(webView().getWidth() / 2, webView().getHeight() / 2);
         robot.interact(() -> {
+            final Point2D scene = webView().localToScene(center);
             final Point2D screen = webView().localToScreen(center);
-            Event.fireEvent(webView(), new MouseEvent(MouseEvent.MOUSE_PRESSED, center.getX(), center.getY(), screen.getX(), screen.getY(),
+            Event.fireEvent(webView(), new MouseEvent(MouseEvent.MOUSE_PRESSED, scene.getX(), scene.getY(), screen.getX(), screen.getY(),
                     MouseButton.SECONDARY, 1, false, false, false, false, false, false, true, false, false, false, null));
         });
         WaitForAsyncUtils.waitForFxEvents();
