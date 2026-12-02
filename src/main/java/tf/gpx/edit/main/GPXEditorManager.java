@@ -188,6 +188,7 @@ public class GPXEditorManager extends Application {
 
                 myStage.show();
                 splashStage.hide();
+                StartupTiming.mark("window");
 
                 myGPXEditor.lateInitialize();
 //                System.out.println("End of start: " + Instant.now());

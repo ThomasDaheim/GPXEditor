@@ -112,6 +112,7 @@ import tf.gpx.edit.leafletmap.MapLayerUsage;
 import tf.gpx.edit.leafletmap.ScaleControlConfig;
 import tf.gpx.edit.leafletmap.ZoomControlConfig;
 import tf.gpx.edit.main.GPXEditor;
+import tf.gpx.edit.main.StartupTiming;
 import tf.gpx.edit.sun.SunPathForDay;
 import tf.gpx.edit.sun.SunPathForSpecialsDates;
 import tf.gpx.edit.values.EnterLatLon;
@@ -667,6 +668,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder {
                 if (!isFxSetUp) {
                     isFxSetUp = true;
                     myGPXEditor.initializeAfterMapLoaded();
+                    StartupTiming.mark(StartupTiming.MAP);
                 }
 
 //                System.out.println("  Initalize after map loaded completed: " + Instant.now());
