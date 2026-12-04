@@ -107,6 +107,11 @@ stammt aus Drag & Drop Datei-auf-Datei im Baum; 429 von ipapi.co ist die Standor
 (`LocationHelper.getLocationFromPublicIP`). Behoben: 7 Routing (K23), vom Nutzer am 04.12.2026 gegengeprüft. Für das
 Backlog: Undo für das Ziehen eines Wegpunkts, für „Save LineStyle“ und für das Speichern einer gerouteten Route;
 Fehlercode der Overpass-Suche anzeigen (Nutzer: später).
+Minors aus dem Review von 3b (Entscheidung des Nutzers 04.12.2026): behoben – Start/End-Marker-Liste wird bei jeder
+neuen Anzeige geleert (hielt Wegpunkte geschlossener Dateien), Icons in anderer als der Standardgröße heißen
+`<name>@BxH` (GeoHelper kennt Icons nur über den Namen), ausgewählte Kreise bleiben nach einer Stiländerung über der
+Linie (GeoHelper `geoSetTrackStyle`); verworfen – Zuordnung Wegpunkt → Linienpunkt statt linearer Suche
+(`linePoint()` hat nur zwei Aufrufer, vorzeitige Optimierung).
 
 Offen aus der Prüfung von Plan 2b (30.11.2026, „für später“): Der Goto-Dialog nimmt z. B. „48° 8′ N, 11° 34′ O“ nicht –
 `LatLonHelper` kennt für die Länge nur E/W (kein deutsches O). Vorschlag: Koordinaten-Parser generischer machen (O/Ost,
