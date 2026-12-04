@@ -1191,6 +1191,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         trackWaypoints.clear();
         routes.clear();
         routeWaypoints.clear();
+        // TFE, 20261204: start and end markers as well - they kept the waypoints of everything ever shown (review plan 3b)
+        markers.clear();
         if (!isLoaded) {
             System.err.println("Mama, we need task handling!");
             return;

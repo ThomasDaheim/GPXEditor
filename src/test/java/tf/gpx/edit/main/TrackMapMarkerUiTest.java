@@ -537,6 +537,52 @@ public class TrackMapMarkerUiTest {
         Assertions.assertEquals("true", jsString(circleOnTop(fifth.getLatitude())), "other selected point");
     }
 
+    /**
+     * Selected track points stay above their line after its style changed - the canvas repaint of GeoHelper's
+     * geoSetTrackStyle draws the line anew (review plan 3b, minor 4).
+     */
+    @Test
+    public void selectedPointsStayAboveLineAfterStyleChange(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "precise.gpx", preciseTrackGpx(10));
+        show(robot, controller, file);
+        waitFor("line on the map", () -> polylines() == 1);
+        final GPXTrack track = file.getGPXTracks().get(0);
+        final List<GPXWaypoint> points = track.getGPXTrackSegments().get(0).getGPXWaypoints();
+        robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(points.get(3), points.get(5)), false, false, false));
+
+        robot.interact(() -> {
+            setStyle(track, GarminColor.Blue, 12, 0.4, LineStyle.Linecap.Butt);
+            TrackMap.getInstance().updateLineStyle(track);
+        });
+
+        Assertions.assertEquals("true", jsString(circleOnTop(points.get(3).getLatitude())), "selected point 3");
+        Assertions.assertEquals("true", jsString(circleOnTop(points.get(5).getLatitude())), "selected point 5");
+    }
+
+    /**
+     * TrackMap forgets the start and end markers of what it showed before - it kept the waypoints of all items ever
+     * shown, also of closed files (review plan 3b, minor 2).
+     */
+    @Test
+    public void startEndMarkersForgottenOnNewItem(final FxRobot robot) throws TimeoutException, IOException, ReflectiveOperationException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        final java.lang.reflect.Field field = TrackMap.class.getDeclaredField("markers");
+        field.setAccessible(true);
+        final java.util.Map<?, ?> markers = (java.util.Map<?, ?>) field.get(TrackMap.getInstance());
+
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final int shown = MapTestSupport.fx(markers::size);
+        // route and two segments: start and end each
+        Assertions.assertEquals(6, shown);
+
+        show(robot, controller, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
+        waitFor("one line on the map", () -> polylines() == 1);
+        Assertions.assertEquals(2, (int) MapTestSupport.fx(markers::size));
+    }
+
     // JavaScript: the circle at this latitude
     private static String circleAt(final double latitude) {
         return "(function() { var r; myMap.eachLayer(function(l) { if (l instanceof L.CircleMarker && Math.abs(l.getLatLng().lat - "
