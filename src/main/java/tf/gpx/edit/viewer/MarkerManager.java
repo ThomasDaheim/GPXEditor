@@ -242,13 +242,14 @@ public class MarkerManager {
      *
      * @param icon the icon
      * @param size {@link #DEFAULT_ICON_SIZE}, "8" or {@link #LONG_ICON_SIZE}
-     * @return the PNG icon with the js name of the icon as name
+     * @return the PNG icon with the js name of the icon as name - for another size than the default with the size
+     *     appended (e.g. "iconTrackPointLine@8x88"): GeoHelper knows an icon by its name only (review plan 3b)
      */
     public static PngIcon pngIcon(final MarkerIcon icon, final String size) {
         final String base64 = getInstance().getIcon(icon.getIconJSName());
         return switch (size) {
-            case SMALL_ICON_SIZE -> new PngIcon(icon.getIconJSName(), base64, 8, 8, 3, 4);
-            case LONG_ICON_SIZE -> new PngIcon(icon.getIconJSName(), base64, 8, 88, 4, 84);
+            case SMALL_ICON_SIZE -> new PngIcon(icon.getIconJSName() + "@8x8", base64, 8, 8, 3, 4);
+            case LONG_ICON_SIZE -> new PngIcon(icon.getIconJSName() + "@8x88", base64, 8, 88, 4, 84);
             default -> new PngIcon(icon.getIconJSName(), base64, 24, 24, 12, 13);
         };
     }

@@ -41,7 +41,21 @@ public class TestMarkerManagerIcons {
         Assertions.assertFalse(base64.isBlank());
 
         Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 24, 24, 12, 13), MarkerManager.pngIcon(icon, MarkerManager.DEFAULT_ICON_SIZE));
-        Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 8, 8, 3, 4), MarkerManager.pngIcon(icon, "8"));
-        Assertions.assertEquals(new PngIcon(icon.getIconJSName(), base64, 8, 88, 4, 84), MarkerManager.pngIcon(icon, MarkerManager.LONG_ICON_SIZE));
+        Assertions.assertEquals(new PngIcon(icon.getIconJSName() + "@8x8", base64, 8, 8, 3, 4), MarkerManager.pngIcon(icon, "8"));
+        Assertions.assertEquals(new PngIcon(icon.getIconJSName() + "@8x88", base64, 8, 88, 4, 84), MarkerManager.pngIcon(icon, MarkerManager.LONG_ICON_SIZE));
+    }
+
+    /**
+     * GeoHelper knows an icon by its name only: the same icon in another size gets its own name - otherwise the size sent
+     * last would hold for both (review plan 3b, minor 3). The default size keeps the plain name, the scripts of the map
+     * use it (search results, pictures).
+     */
+    @Test
+    public void otherSizeHasOwnName() {
+        final MarkerIcon icon = MarkerManager.getInstance().getMarkerForSymbol(MarkerManager.SpecialMarker.TrackPointLineIcon.getIconName());
+
+        Assertions.assertEquals(icon.getIconJSName(), MarkerManager.pngIcon(icon, MarkerManager.DEFAULT_ICON_SIZE).name());
+        Assertions.assertNotEquals(MarkerManager.pngIcon(icon, MarkerManager.DEFAULT_ICON_SIZE).name(),
+                MarkerManager.pngIcon(icon, MarkerManager.LONG_ICON_SIZE).name());
     }
 }
