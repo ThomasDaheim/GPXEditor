@@ -402,6 +402,34 @@ public class TrackMapMarkerUiTest {
     }
 
     /**
+     * Autorouting asks openrouteservice at api.heigit.org - api.openrouteservice.org is gone since 24.11.2026 (answers
+     * 410 without CORS header, the page saw "Request has been terminated"; finding of the user, 04.12.2026). No request
+     * leaves the test: XMLHttpRequest records the address and never sends.
+     */
+    @Test
+    public void routingAsksHeiGIT(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
+        show(robot, controller, file);
+        waitFor("lines on the map", () -> polylines() == 3);
+        final String route = jsString(trackIds("R") + "[0]");
+
+        js("window.testOpen = XMLHttpRequest.prototype.open; window.testSend = XMLHttpRequest.prototype.send; window.testUrls = [];"
+                + " XMLHttpRequest.prototype.open = function(method, url) { window.testUrls.push(String(url));"
+                + " return window.testOpen.apply(this, arguments); };"
+                + " XMLHttpRequest.prototype.send = function() {};");
+        try {
+            js("startRouting('" + route + "', 'foot-walking');");
+            final String directions = "window.testUrls.filter(function(u) { return u.indexOf('/directions/') > -1; })";
+            waitFor("routing request", () -> Integer.parseInt(jsString(directions + ".length")) > 0);
+            Assertions.assertTrue(jsString(directions + "[0]").startsWith("https://api.heigit.org/openrouteservice/v2/directions/foot-walking"),
+                    jsString(directions + "[0]"));
+        } finally {
+            js("stopRouting(false); XMLHttpRequest.prototype.open = window.testOpen; XMLHttpRequest.prototype.send = window.testSend;");
+        }
+    }
+
+    /**
      * The green start marker follows the first point of a segment when it is dragged.
      */
     @Test
