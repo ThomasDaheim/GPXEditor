@@ -134,34 +134,62 @@ function setOverlayValues(baselayer, overlays) {
 // initialize everything for base layer #0
 var currentBaselayer = 0;
 var currentOverlays = baselayerList[0].overlays.slice(0);
-baselayerchange({name: baselayerList[0].name});
+baselayerchange({layer: baselayerList[0].layer});
 
-function setCurrentBaselayer(layer) {
-//    jscallback.log('setCurrentBaselayer to: ' + layer);
-    var layerControlElement = document.getElementsByClassName('leaflet-control-layers')[0];
-    // we might only have one layer... than we have no layer control
-    if (layerControlElement) {
-        layerControlElement.getElementsByTagName('input')[layer].click();
-    } else {
-        currentBaselayer = 0;
+// TFE, 20261205: by name instead of the index of the input in the layer control - the control may be a tree with groups
+// (plan 3c); the layer control notices the new base layer on the map itself, ticks it and fires 'baselayerchange'
+function setCurrentBaselayer(name) {
+//    jscallback.log('setCurrentBaselayer to: ' + name);
+    var layer = baseMaps[name];
+    if (!layer) {
+        jscallback.log('setCurrentBaselayer: unknown base layer ' + name);
+        return;
+    }
+    var alreadyShown = myMap.hasLayer(layer);
+    myMap.eachLayer(function (other) {
+        if (other !== layer && isBaselayer(other)) {
+            myMap.removeLayer(other);
+        }
+    });
+    myMap.addLayer(layer);
+    if (alreadyShown || typeof controlLayer === 'undefined') {
+        // no event from the layer control: already shown (e.g. the first one at the start) or no layer control at all
+        baselayerchange({layer: layer});
+    }
+    // changes on the map rebuild a tree with all groups collapsed - open the one of the base layer again
+    if (typeof controlLayer !== 'undefined' && controlLayer.expandSelected) {
+        controlLayer.expandSelected();
     }
 }
+function isBaselayer(layer) {
+    for (var i = 0; i < baselayerList.length; i++) {
+        if (layer === baselayerList[i].layer) {
+            return true;
+        }
+    }
+    return false;
+}
 function getCurrentBaselayer() {
-    return currentBaselayer;
+    return currentBaselayer < 0 ? baselayerList[0].name : baselayerList[currentBaselayer].name;
 }
 
 // add automatically for maps that need the additional info
+// TFE, 20261205: by layer, not by name - a tree as layer control sends an index as name (plan 3c)
 function baselayerchange(e) {
     currentBaselayer = -1;
     for (var i = 0; i < baselayerList.length; i++) {
-        if (e.name === baselayerList[i].name) {
+        if (e.layer === baselayerList[i].layer) {
 //            jscallback.log('baselayerchange to: ' + i + ' from ' + currentBaselayer);
 
             currentBaselayer = i;
             break;
         }
     }
-    
+    if (currentBaselayer < 0) {
+        // not one of ours
+        return;
+    }
+
 //    logOverlays();
     
     // go through all 
@@ -207,7 +235,7 @@ function overlayremove(e) {
 }
 function overlayChanged(e, value) {
     for (var i = 0; i < overlaysList.length; i++) {
-        if (e.name === overlaysList[i].name) {
+        if (e.layer === overlaysList[i].layer) {
 //            jscallback.log('overlayChanged to ' + value + ' for baselayer: ' + currentBaselayer + ' and overlay: ' + i);
             
             currentOverlays[i] = value;

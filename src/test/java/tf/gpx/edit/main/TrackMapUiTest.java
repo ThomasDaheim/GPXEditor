@@ -51,6 +51,7 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
+import tf.geo.map.Js;
 import static tf.gpx.edit.main.MapTestSupport.countLayers;
 import static tf.gpx.edit.main.MapTestSupport.fx;
 import static tf.gpx.edit.main.MapTestSupport.js;
@@ -167,28 +168,61 @@ public class TrackMapUiTest {
         final MapLayer other = bases.get(1);
         final String overlay = overlays.get(overlays.size() - 1).getName();
 
-        js("setCurrentBaselayer(0);");
+        js("setCurrentBaselayer(" + Js.string(base.getName()) + ");");
         // as the user does it: the checkbox of the overlay in the layer control
-        js("myMap.removeLayer(overlayMaps['" + overlay + "']);");
-        js("Array.from(document.querySelectorAll('.leaflet-control-layers label')).filter(function(l) { return l.textContent.trim() === '"
-                + overlay + "'; })[0].querySelector('input').click();");
-        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps['" + overlay + "'])"), "overlay switched on");
+        js("myMap.removeLayer(overlayMaps[" + Js.string(overlay) + "]);");
+        js(input("overlayMaps", overlay) + ".click();");
+        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"), "overlay switched on");
         Assertions.assertEquals(Boolean.TRUE, fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(base).get(overlay)));
 
-        // today the loaded LayerControl.min.js doesn't switch the overlays with the base layer (unlike LayerControl.js) -
-        // the overlay stays on the map, it is stored for the base layer it was switched on for only
-        js("setCurrentBaselayer(1);");
-        Assertions.assertEquals(1, jsInt("getCurrentBaselayer()"), "base layer switched");
-        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps['" + overlay + "'])"));
+        // TFE, 20261205: LayerControl.js (no longer the older .min.js) switches the overlays with the base layer (plan 3c, point 7)
+        js("setCurrentBaselayer(" + Js.string(other.getName()) + ");");
+        Assertions.assertEquals(other.getName(), jsString("getCurrentBaselayer()"), "base layer switched");
+        Assertions.assertEquals(Boolean.FALSE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"), "overlay of the other base layer");
         Assertions.assertEquals(Boolean.FALSE, fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(other).get(overlay)));
         Assertions.assertEquals(Boolean.TRUE, fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(base).get(overlay)));
 
-        js("setCurrentBaselayer(0);");
-        Assertions.assertEquals(0, jsInt("getCurrentBaselayer()"));
-        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps['" + overlay + "'])"));
+        js("setCurrentBaselayer(" + Js.string(base.getName()) + ");");
+        Assertions.assertEquals(base.getName(), jsString("getCurrentBaselayer()"));
+        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"), "overlay back with its base layer");
 
         // leave the map as the other tests expect it
-        js("myMap.removeLayer(overlayMaps['" + overlay + "']);");
+        js(input("overlayMaps", overlay) + ".click();");
+        Assertions.assertEquals(Boolean.FALSE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"));
+    }
+
+    // the input of the layer in the layer control - flat list or tree
+    private static String input(final String maps, final String name) {
+        return "Array.from(document.querySelectorAll('.leaflet-control-layers input')).filter(function(i) {"
+                + " return i.layerId === L.Util.stamp(" + maps + "[" + Js.string(name) + "]); })[0]";
+    }
+
+    /**
+     * TrackMap switches the base layer by its key - the map shows it and gives the key back (plan 3c).
+     */
+    @Test
+    public void currentBaselayerByKey() throws TimeoutException {
+        UiTestSupport.waitUntilStarted(manager);
+        final List<MapLayer> bases = MapLayerUsage.getInstance().getEnabledSortedBaselayer();
+        Assertions.assertTrue(bases.size() > 1, "needs two base layers");
+        for (MapLayer layer : List.of(bases.get(1), bases.get(0))) {
+            fx(() -> {
+                TrackMap.getInstance().setCurrentBaselayer(layer.getKey());
+                return null;
+            });
+            Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(baseMaps[" + Js.string(layer.getName()) + "])"), layer.getName());
+            Assertions.assertEquals(Boolean.TRUE, js(input("baseMaps", layer.getName()) + ".checked"), layer.getName());
+            Assertions.assertEquals(layer.getKey(), fx(() -> TrackMap.getInstance().getCurrentBaselayer()));
+        }
+    }
+
+    /**
+     * The stale minified LayerControl is gone, the map loads LayerControl.js (plan 3c, point 7).
+     */
+    @Test
+    public void minifiedLayerControlGone() {
+        Assertions.assertNull(TrackMap.class.getResource("/leaflet/LayerControl.min.js"));
+        Assertions.assertNotNull(TrackMap.class.getResource("/leaflet/LayerControl.js"));
     }
 
     /**

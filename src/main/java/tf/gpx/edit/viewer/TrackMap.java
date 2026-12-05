@@ -50,7 +50,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
@@ -101,6 +100,7 @@ import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.geo.LatLon;
+import tf.geo.map.Js;
 import tf.geo.map.LeafletMapView;
 import tf.geo.map.MapConfig;
 import tf.geo.map.MapFeature;
@@ -489,7 +489,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             addScriptFromPath(LEAFLET_PATH + "/MapHelper.js");
 
             // map helper functions for manipulating layer control entries
-            addScriptFromPath(LEAFLET_PATH + "/LayerControl" + MIN_EXT + ".js");
+            // TFE, 20261205: unminified - the .min.js was older and didn't switch overlays per base layer (plan 3c, point 7)
+            addScriptFromPath(LEAFLET_PATH + "/LayerControl.js");
             // set api key for open cycle map
 //            execScript("changeMapLayerUrl(1, \"https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=" + GPXEditorPreferences.OPENCYCLEMAP_API_KEY.getAsString() + "\");");
 
@@ -2099,14 +2100,12 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     
     // TFE, 20200622: store & load of preferences has been moved to MapLayerUsage
     // we only have the methods to access the leafletview
+    // TFE, 20261205: by name instead of index - the layer control may be a tree with groups (plan 3c)
     public String getCurrentBaselayer() {
-        int layerIndex = 0;
-        try {
-            layerIndex = (Integer) execScript("getCurrentBaselayer();");
-        } catch (Exception ex) {
-            Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, null, ex);
-        }
-        return getBaselayer().get(layerIndex).getKey();
+        final Object name = execScript("getCurrentBaselayer();");
+        return getBaselayer().stream()
+                .filter(layer -> layer.getName().equals(name))
+                .findFirst().orElse(getBaselayer().get(0)).getKey();
     }
     /**
      * TFE, 20261129: the elevation shown in the context menu of the map (plan 2a).
@@ -2129,19 +2128,18 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     public boolean isInitialized() {
         return isInitialized;
     }
-    private void setCurrentBaselayer(final String layerKey) {
+    /**
+     * TFE, 20261205: by key; the layer control shows the base layer with this name (plan 3c).
+     *
+     * @param layerKey key of an enabled base layer - the first one if unknown
+     */
+    public void setCurrentBaselayer(final String layerKey) {
         if (isInitialized) {
-            // get index from layer key
-            final Optional<MapLayer> mapLayer = getBaselayer().stream().filter((t) -> {
-                return t.getKey().equals(layerKey);
-            }).findFirst();
-            
-            int layerIndex = 0;
-            if (mapLayer.isPresent()) {
-                layerIndex = getBaselayer().indexOf(mapLayer.get());
-            }
-            
-            execScript("setCurrentBaselayer(\"" + layerIndex + "\");");
+            // name from layer key - the first one if the key isn't known (any more)
+            final MapLayer mapLayer = getBaselayer().stream()
+                    .filter(layer -> layer.getKey().equals(layerKey))
+                    .findFirst().orElse(getBaselayer().get(0));
+            execScript("setCurrentBaselayer(" + Js.string(mapLayer.getName()) + ");");
         }
     }
     public Map<String, Boolean> getOverlaysForBaselayer(final MapLayer base) {
