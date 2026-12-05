@@ -32,6 +32,8 @@
    - Overlays „Terrain“: Contour Lines, Hill Shading; „Trails“: Hiking/Cycling/MTB Trails, Slopes; „Railways“ ohne Gruppe.
 
    Andere Namen oder eine andere Zuordnung kosten nur die Katalogzeilen. Sag Bescheid, wenn du sie anders willst.
+
+   **Editierbar (Rückfrage des Nutzers 05.12.2026):** In GPXEditor ja: Preferences → Map Layers, Spalte „Group“ (Punkt 9), auch für Katalog-Layer; gespeichert im Präferenz-String (Punkt 8). Der Katalog liefert nur die Vorgabe. GeoTagger hat keine Layer-Einstellungen, dort gelten die Katalog-Gruppen fest.
 3. **Baum nur, wenn nötig:** `setUpMap` lädt das Tree-Skript und sein CSS nur, wenn mindestens ein gezeigter Layer eine Gruppe hat **und** eine Layer-Auswahl entsteht (wie heute: mehr als ein Layer). Sonst bleibt alles wie heute: `L.control.layers` oder gar keine Auswahl. Der Baum entsteht so:
    - Gruppen erscheinen in der Reihenfolge ihres ersten Layers in der Liste.
    - Ein Layer ohne Gruppe steht an seiner Stelle auf oberster Ebene.
@@ -50,6 +52,8 @@
    - Wechselt man den Basis-Layer, verschwinden die Overlays des alten, und die des neuen erscheinen.
 
    `TrackMapUiTest.overlaysPerBaselayerRoundTrip` bekommt deshalb diese Erwartung: Overlay nach dem Wechsel weg, nach dem Rückwechsel wieder da. **Willst du das heutige Verhalten behalten** (Overlays bleiben beim Wechsel stehen), übernehme ich es in die `.js` und die Testerwartung bleibt. Empfehlung: das neue Verhalten, weil die gespeicherten Overlays je Basis-Layer sonst nur beim Start wirken.
+
+   **Bedingung des Nutzers (05.12.2026): nur, wenn die Ladezeit beim Start nicht länger wird.** Gemessen wird wie bei K19 (Task 4, Step 1), also Lesen und Ausführen von `LayerControl.js` gegen `LayerControl.min.js`. Zusätzlich vergleicht Task 6 die Startzeit alt gegen neu. Ist die `.js` messbar langsamer, wird sie neu minifiziert, mit demselben Werkzeug wie die übrigen `.min.js` der Ressourcen. Die neue `.min.js` ersetzt dann die alte und wird geladen, die Ausnahme in `build.gradle` entfällt. Das neue Verhalten bleibt in beiden Fällen.
 8. **Präferenz-String in GPXEditor:**
    - Die Gruppe kommt als zehntes Feld ans Ende.
    - Gelesen wird mit `split(PREF_STRING_SEP, -1)`, damit eine leere Gruppe am Ende nicht wegfällt.
@@ -182,6 +186,9 @@ Dieser Task läuft noch mit flacher Auswahl: GPXEditors `toGeoLayer` reicht bis 
   - Nach jedem Wechsel `controlLayer.expandSelected()`, falls `controlLayer` diese Funktion hat.
 - Java: `TrackMap.setCurrentBaselayer(String layerKey)` schickt `setCurrentBaselayer(<JSON-Name>)`. `getCurrentBaselayer()` liest den Namen und gibt den Schlüssel des Layers mit diesem Namen aus `getBaselayer()` zurück; wird keiner gefunden, den ersten.
 
+- [ ] **Step 0: Ladezeit messen (Bedingung zu Punkt 7)** – zuerst die heutige `.js` nach Task 4 umbauen, dann Lesen und Ausführen messen: einmal die neue `.js`, einmal die alte `.min.js`, jeweils mehrere Läufe in der Seite, wie bei K19. Werte ins Ledger.
+  - Ist die `.js` nicht langsamer, läuft der Task wie beschrieben weiter.
+  - Ist sie langsamer, wird die neue `.js` minifiziert. `TrackMap` lädt dann weiter `LayerControl.min.js`, es gibt keine Ausnahme in `build.gradle`, und `minifiedLayerControlGone` entfällt. Steht das Werkzeug der übrigen `.min.js` nicht fest, wird der Nutzer gefragt.
 - [ ] **Step 1: Failing tests** in `TrackMapUiTest`
   - `overlaysPerBaselayerRoundTrip` nach Punkt 7, mit Namen statt Index:
     - `setCurrentBaselayer(<Name base>)`, Overlay per Checkbox einschalten.
