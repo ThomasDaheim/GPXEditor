@@ -194,6 +194,46 @@ public class TrackMapUiTest {
         Assertions.assertEquals(Boolean.FALSE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"));
     }
 
+    // true if every overlay checkbox of the layer control shows whether its overlay is on the map
+    private static boolean overlayCheckboxesMatchMap() {
+        return Boolean.TRUE.equals(js("Object.keys(overlayMaps).every(function(name) {"
+                + " var input = Array.from(document.querySelectorAll('.leaflet-control-layers input')).filter(function(i) {"
+                + " return i.layerId === L.Util.stamp(overlayMaps[name]); })[0];"
+                + " return input.checked === myMap.hasLayer(overlayMaps[name]); })"));
+    }
+
+    /**
+     * Switching the base layer by clicking its radio button (final review of plan 3c): the overlay checkboxes follow the
+     * overlays of the new base layer, and the next click doesn't store overlays for the wrong base layer.
+     */
+    @Test
+    public void clickedBaselayerSwitchKeepsOverlaysPerBaselayer() throws TimeoutException {
+        UiTestSupport.waitUntilStarted(manager);
+        final List<MapLayer> bases = MapLayerUsage.getInstance().getEnabledSortedBaselayer();
+        final MapLayer base = bases.get(0);
+        final MapLayer other = bases.get(1);
+        final String overlay = MapLayerUsage.getInstance().getEnabledSortedOverlays().get(0).getName();
+        final String overlayOnMap = "myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])";
+
+        js("setCurrentBaselayer(" + Js.string(base.getName()) + ");");
+        js(layerInput("overlayMaps", overlay) + ".click();");
+        Assertions.assertEquals(Boolean.TRUE, js(overlayOnMap), "overlay switched on");
+
+        js(layerInput("baseMaps", other.getName()) + ".click();");
+        waitFor("checkboxes after switching to " + other.getName(), TrackMapUiTest::overlayCheckboxesMatchMap);
+        Assertions.assertEquals(Boolean.FALSE, js(overlayOnMap));
+
+        js(layerInput("baseMaps", base.getName()) + ".click();");
+        waitFor("checkboxes after switching back", TrackMapUiTest::overlayCheckboxesMatchMap);
+        Assertions.assertEquals(Boolean.TRUE, js(overlayOnMap), "back with its base layer");
+        Assertions.assertEquals(Boolean.FALSE, fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(other).get(overlay)),
+                "not stored for the other base layer");
+
+        // leave the map as the other tests expect it
+        js(layerInput("overlayMaps", overlay) + ".click();");
+        Assertions.assertEquals(Boolean.FALSE, js(overlayOnMap));
+    }
+
     /**
      * TrackMap switches the base layer by its key - the map shows it and gives the key back (plan 3c).
      */

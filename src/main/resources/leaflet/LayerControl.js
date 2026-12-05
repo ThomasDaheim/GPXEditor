@@ -221,8 +221,20 @@ function baselayerchange(e) {
 //        }
     });
 
+    // TFE, 20261205: during a click in the layer control the control doesn't update its checkboxes for the overlays
+    // switched above - stale checkboxes would add them again with the next click for the wrong base layer (final review
+    // of plan 3c); so update the control once the click is done - and open the group of the base layer again (tree)
+    if (typeof controlLayer !== 'undefined' && controlLayer._handlingClick) {
+        setTimeout(function () {
+            controlLayer._update();
+            if (controlLayer.expandSelected) {
+                controlLayer.expandSelected();
+            }
+        }, 0);
+    }
+
 //    jscallback.log('baseLayerChange done: ' + e.name + ', ' + currentOverlays);
-} 
+}
 myMap.on('baselayerchange', baselayerchange);
 
 function overlayadd(e) {
