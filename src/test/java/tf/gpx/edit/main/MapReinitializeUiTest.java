@@ -27,6 +27,7 @@ package tf.gpx.edit.main;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.TimeoutException;
 import javafx.scene.Node;
 import javafx.stage.Stage;
@@ -39,7 +40,11 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
+import tf.geo.map.Js;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.leafletmap.MapLayer;
+import tf.gpx.edit.leafletmap.MapLayerUsage;
 import tf.gpx.edit.viewer.TrackMap;
 import tf.gpx.edit.viewer.charts.ChartsPane;
 
@@ -105,5 +110,91 @@ public class MapReinitializeUiTest {
         MapTestSupport.waitFor("file waypoints on the new page", () -> "2".equals(MapTestSupport.jsString(
                 "Object.keys(geoMarkers).filter(function(id) { var m = geoMarker(id); return m._icon && m._icon.src"
                 + " && m._icon.src.indexOf('data:image/png') === 0; }).length")));
+    }
+
+    // what PreferenceEditor does after the import: a new main window with a new map page from the stored preferences
+    private static void newPage(final FxRobot robot, final GPXEditor controller, final GPXEditorManager manager) throws TimeoutException {
+        robot.interact(() -> controller.initialize(null, null));
+        UiTestSupport.waitUntilStarted(manager);
+    }
+
+    /**
+     * The new page has the tree with the groups again and starts on the stored base layer, its group open (plan 3c).
+     */
+    @Test
+    public void treeAfterNewPage(final FxRobot robot) throws TimeoutException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final List<MapLayer> bases = MapLayerUsage.getInstance().getEnabledSortedBaselayer();
+        final MapLayer other = bases.stream()
+                .filter(layer -> !layer.getGroup().isEmpty() && !layer.getGroup().equals(bases.get(0).getGroup()))
+                .findFirst().orElseThrow();
+        final String before = GPXEditorPreferences.INITIAL_BASELAYER.getAsType();
+        try {
+            GPXEditorPreferences.INITIAL_BASELAYER.put(other.getKey());
+            newPage(robot, controller, manager);
+
+            Assertions.assertEquals(other.getKey(), MapTestSupport.fx(() -> TrackMap.getInstance().getCurrentBaselayer()));
+            Assertions.assertTrue(MapTestSupport.groupOpen(other.getGroup()), other.getGroup() + " open");
+            final List<String> names = MapTestSupport.treeNames();
+            for (MapLayer layer : bases) {
+                Assertions.assertTrue(names.contains(layer.getGroup()), layer.getGroup() + " in " + names);
+            }
+        } finally {
+            GPXEditorPreferences.INITIAL_BASELAYER.put(before);
+            newPage(robot, controller, manager);
+        }
+    }
+
+    /**
+     * "Hike &amp; Bike Map": a tree sends the index as name and the label is HTML - the overlays of this base layer are
+     * stored and come back with it (plan 3c, LayerControl.js finds the layer by object).
+     */
+    @Test
+    public void ampersandLayerKeepsOverlays(final FxRobot robot) throws TimeoutException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final MapLayer hikeBike = MapLayer.HIKE_BIKE_MAP;
+        Assertions.assertEquals("Hike & Bike Map", hikeBike.getName());
+        final boolean wasEnabled = hikeBike.isEnabled();
+        try {
+            robot.interact(() -> {
+                hikeBike.setEnabled(true);
+                MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
+            });
+            newPage(robot, controller, manager);
+
+            final List<MapLayer> overlays = MapLayerUsage.getInstance().getEnabledSortedOverlays();
+            final String overlay = overlays.get(0).getName();
+            final MapLayer other = MapLayerUsage.getInstance().getEnabledSortedBaselayer().stream()
+                    .filter(layer -> !layer.equals(hikeBike)).findFirst().orElseThrow();
+
+            setBaselayer(hikeBike);
+            MapTestSupport.js(MapTestSupport.layerInput("overlayMaps", overlay) + ".click();");
+            Assertions.assertEquals(Boolean.TRUE, overlayShown(overlay), "overlay switched on");
+            setBaselayer(other);
+            Assertions.assertEquals(Boolean.FALSE, overlayShown(overlay), "not stored for the other base layer");
+            setBaselayer(hikeBike);
+            Assertions.assertEquals(Boolean.TRUE, overlayShown(overlay), "back with Hike & Bike Map");
+            Assertions.assertEquals(Boolean.TRUE, MapTestSupport.fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(hikeBike).get(overlay)));
+
+            MapTestSupport.js(MapTestSupport.layerInput("overlayMaps", overlay) + ".click();");
+            setBaselayer(other);
+        } finally {
+            robot.interact(() -> {
+                hikeBike.setEnabled(wasEnabled);
+                MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
+            });
+            newPage(robot, controller, manager);
+        }
+    }
+
+    private static void setBaselayer(final MapLayer layer) {
+        MapTestSupport.fx(() -> {
+            TrackMap.getInstance().setCurrentBaselayer(layer.getKey());
+            return null;
+        });
+    }
+
+    private static Object overlayShown(final String overlay) {
+        return MapTestSupport.js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])");
     }
 }

@@ -133,6 +133,8 @@ public class MapLayer {
     private String myAttribution;
     private int myZIndex;
     private TileLayerClass myTileLayerClass;
+    // TFE, 20261205: group in the layer control, empty for none (plan 3c)
+    private String myGroup = "";
     
     private boolean additional;
     
@@ -150,6 +152,7 @@ public class MapLayer {
         myLayerType = tf.geo.map.MapLayer.LayerType.BASE.equals(geoLayer.type()) ? LayerType.BASELAYER : LayerType.OVERLAY;
         myZIndex = geoLayer.zIndex();
         myTileLayerClass = TileLayerClass.valueOf(geoLayer.tileLayerClass().name());
+        myGroup = geoLayer.group();
 
         additional = false;
     }
@@ -192,7 +195,9 @@ public class MapLayer {
                 myAttribution + GPXEditorPreferences.PREF_STRING_SEP +
                 myLayerType.name() + GPXEditorPreferences.PREF_STRING_SEP +
                 myZIndex + GPXEditorPreferences.PREF_STRING_SEP +
-                myTileLayerClass.name() + 
+                myTileLayerClass.name() + GPXEditorPreferences.PREF_STRING_SEP +
+                // TFE, 20261205: group as tenth field (plan 3c)
+                myGroup +
                 GPXEditorPreferences.PREF_STRING_SUFFIX;
     }
 
@@ -204,13 +209,12 @@ public class MapLayer {
         if (!temp.endsWith(GPXEditorPreferences.PREF_STRING_SUFFIX)) {
             return;
         }
-        // no two elements in preference string
-        if (temp.split(GPXEditorPreferences.PREF_STRING_SEP).length != 9) {
+        // TFE, 20261205: -1 keeps an empty group at the end (no strip(): the separator ends with a blank); 9 fields = stored before plan 3c, the layer keeps its group
+        String[] prefs = prefString.substring(GPXEditorPreferences.PREF_STRING_PREFIX.length(), temp.length()-GPXEditorPreferences.PREF_STRING_SUFFIX.length()).
+                split(GPXEditorPreferences.PREF_STRING_SEP, -1);
+        if (prefs.length != 9 && prefs.length != 10) {
             return;
         }
-
-        String[] prefs = prefString.substring(GPXEditorPreferences.PREF_STRING_PREFIX.length(), temp.length()-GPXEditorPreferences.PREF_STRING_SUFFIX.length()).
-                strip().split(GPXEditorPreferences.PREF_STRING_SEP);
 
         // set attributes from strings
         myName = prefs[0]; 
@@ -222,6 +226,9 @@ public class MapLayer {
         myLayerType = LayerType.valueOf(prefs[6]);
         myZIndex = Integer.valueOf(prefs[7]);
         myTileLayerClass = TileLayerClass.valueOf(prefs[8]);
+        if (prefs.length == 10) {
+            myGroup = prefs[9];
+        }
     }
 
     public String getKey() {
@@ -300,6 +307,24 @@ public class MapLayer {
         myZIndex = zIndex;
     }
 
+    /**
+     * TFE, 20261205: group of the layer in the layer control (plan 3c).
+     *
+     * @return the group, empty for none
+     */
+    public String getGroup() {
+        return myGroup;
+    }
+
+    /**
+     * TFE, 20261205: group of the layer in the layer control (plan 3c).
+     *
+     * @param group the group, empty or {@code null} for none
+     */
+    public void setGroup(final String group) {
+        myGroup = group == null ? "" : group;
+    }
+
     public TileLayerClass getTileLayerClass() {
         return myTileLayerClass;
     }
@@ -340,7 +365,8 @@ public class MapLayer {
                 myAttribution,
                 tf.geo.map.MapLayer.TileLayerClass.valueOf(myTileLayerClass.name()),
                 LayerType.BASELAYER.equals(myLayerType) ? tf.geo.map.MapLayer.LayerType.BASE : tf.geo.map.MapLayer.LayerType.OVERLAY,
-                myZIndex);
+                myZIndex,
+                myGroup);
     }
 
     // and here are all our know layers...

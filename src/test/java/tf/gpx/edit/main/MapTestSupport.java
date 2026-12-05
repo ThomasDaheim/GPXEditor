@@ -39,6 +39,7 @@ import javafx.scene.web.WebView;
 import org.junit.jupiter.api.Assertions;
 import org.testfx.api.FxRobot;
 import org.testfx.util.WaitForAsyncUtils;
+import tf.geo.map.Js;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.viewer.TrackMap;
@@ -95,6 +96,34 @@ final class MapTestSupport {
      */
     static String jsString(final String script) {
         return String.valueOf(js(script));
+    }
+
+    /**
+     * @param maps "baseMaps" or "overlayMaps"
+     * @param name name of the layer
+     * @return JavaScript expression: the input of the layer in the layer control - flat list or tree (plan 3c)
+     */
+    static String layerInput(final String maps, final String name) {
+        return "Array.from(document.querySelectorAll('.leaflet-control-layers input')).filter(function(i) {"
+                + " return i.layerId === L.Util.stamp(" + maps + "[" + Js.string(name) + "]); })[0]";
+    }
+
+    /**
+     * @return names of the groups and layers in the tree of the layer control, in their order (plan 3c)
+     */
+    static List<String> treeNames() {
+        return List.of(jsString("Array.from(document.querySelectorAll('.leaflet-control-layers .leaflet-layerstree-header-name'))"
+                + ".map(function(e) { return e.textContent; }).filter(function(t) { return t.length > 0; }).join('\\n')").split("\n"));
+    }
+
+    /**
+     * @param group name of a group in the tree of the layer control
+     * @return true if its layers are shown (plan 3c)
+     */
+    static boolean groupOpen(final String group) {
+        return Boolean.TRUE.equals(js("(function() { var n = Array.from(document.querySelectorAll('.leaflet-layerstree-header-name'))"
+                + ".filter(function(e) { return e.textContent === " + Js.string(group) + "; })[0];"
+                + " return !n.closest('.leaflet-layerstree-header').nextElementSibling.classList.contains('leaflet-layerstree-hide'); })()"));
     }
 
     /**

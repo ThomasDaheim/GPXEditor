@@ -152,7 +152,20 @@ public class MapLayerTable extends TableView<MapLayer> {
         });
         // we can even change the name - since we use a key for the preference store
         nameCol.setEditable(true);
-        
+
+        // TFE, 20261205: group in the layer control - a new name is a new group, empty is none (plan 3c)
+        final TableColumn<MapLayer, String> groupCol = new TableColumn<>();
+        groupCol.setText("Group");
+        groupCol.setCellValueFactory(
+                (TableColumn.CellDataFeatures<MapLayer, String> p) -> new SimpleStringProperty(p.getValue().getGroup()));
+        groupCol.setCellFactory(TextFieldTableCell.forTableColumn());
+        groupCol.setOnEditCommit((TableColumn.CellEditEvent<MapLayer, String> t) -> {
+            if (!t.getNewValue().equals(t.getOldValue())) {
+                t.getRowValue().setGroup(t.getNewValue().strip());
+            }
+        });
+        groupCol.setEditable(true);
+
         // url: string
         final TableColumn<MapLayer, String> urlCol = new TableColumn<>();
         urlCol.setText("URL");
@@ -259,6 +272,7 @@ public class MapLayerTable extends TableView<MapLayer> {
         getColumns().add(enabledCol);
         getColumns().add(layerTypeCol);
         getColumns().add(nameCol);
+        getColumns().add(groupCol);
         getColumns().add(urlCol);
         getColumns().add(apiKeyCol);
         getColumns().add(attributionCol);

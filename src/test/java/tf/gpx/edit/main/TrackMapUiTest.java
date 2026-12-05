@@ -57,6 +57,9 @@ import static tf.gpx.edit.main.MapTestSupport.fx;
 import static tf.gpx.edit.main.MapTestSupport.js;
 import static tf.gpx.edit.main.MapTestSupport.jsInt;
 import static tf.gpx.edit.main.MapTestSupport.jsString;
+import static tf.gpx.edit.main.MapTestSupport.groupOpen;
+import static tf.gpx.edit.main.MapTestSupport.layerInput;
+import static tf.gpx.edit.main.MapTestSupport.treeNames;
 import static tf.gpx.edit.main.MapTestSupport.loadGpx;
 import static tf.gpx.edit.main.MapTestSupport.polylines;
 import static tf.gpx.edit.main.MapTestSupport.show;
@@ -171,7 +174,7 @@ public class TrackMapUiTest {
         js("setCurrentBaselayer(" + Js.string(base.getName()) + ");");
         // as the user does it: the checkbox of the overlay in the layer control
         js("myMap.removeLayer(overlayMaps[" + Js.string(overlay) + "]);");
-        js(input("overlayMaps", overlay) + ".click();");
+        js(layerInput("overlayMaps", overlay) + ".click();");
         Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"), "overlay switched on");
         Assertions.assertEquals(Boolean.TRUE, fx(() -> TrackMap.getInstance().getOverlaysForBaselayer(base).get(overlay)));
 
@@ -187,14 +190,8 @@ public class TrackMapUiTest {
         Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"), "overlay back with its base layer");
 
         // leave the map as the other tests expect it
-        js(input("overlayMaps", overlay) + ".click();");
+        js(layerInput("overlayMaps", overlay) + ".click();");
         Assertions.assertEquals(Boolean.FALSE, js("myMap.hasLayer(overlayMaps[" + Js.string(overlay) + "])"));
-    }
-
-    // the input of the layer in the layer control - flat list or tree
-    private static String input(final String maps, final String name) {
-        return "Array.from(document.querySelectorAll('.leaflet-control-layers input')).filter(function(i) {"
-                + " return i.layerId === L.Util.stamp(" + maps + "[" + Js.string(name) + "]); })[0]";
     }
 
     /**
@@ -211,7 +208,7 @@ public class TrackMapUiTest {
                 return null;
             });
             Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(baseMaps[" + Js.string(layer.getName()) + "])"), layer.getName());
-            Assertions.assertEquals(Boolean.TRUE, js(input("baseMaps", layer.getName()) + ".checked"), layer.getName());
+            Assertions.assertEquals(Boolean.TRUE, js(layerInput("baseMaps", layer.getName()) + ".checked"), layer.getName());
             Assertions.assertEquals(layer.getKey(), fx(() -> TrackMap.getInstance().getCurrentBaselayer()));
         }
     }
@@ -235,6 +232,46 @@ public class TrackMapUiTest {
                 jsInt("document.querySelectorAll('.leaflet-control-layers input[type=radio]').length"));
         Assertions.assertEquals(MapLayerUsage.getInstance().getEnabledSortedOverlays().size(),
                 jsInt("document.querySelectorAll('.leaflet-control-layers input[type=checkbox]').length"));
+
+        // TFE, 20261205: the groups of the layers are in the tree (plan 3c)
+        final List<String> names = treeNames();
+        final List<MapLayer> all = new java.util.ArrayList<>(MapLayerUsage.getInstance().getEnabledSortedBaselayer());
+        all.addAll(MapLayerUsage.getInstance().getEnabledSortedOverlays());
+        Assertions.assertTrue(all.stream().anyMatch(layer -> !layer.getGroup().isEmpty()), "catalog layers have groups");
+        for (MapLayer layer : all) {
+            Assertions.assertTrue(names.contains(layer.getName()), layer.getName() + " in " + names);
+            if (!layer.getGroup().isEmpty()) {
+                Assertions.assertTrue(names.contains(layer.getGroup()), layer.getGroup() + " in " + names);
+            }
+        }
+    }
+
+    /**
+     * A base layer in another group than the first one: the map shows it, its radio button is set and its group is open
+     * (plan 3c).
+     */
+    @Test
+    public void storedBaselayerInGroupIsShown() throws TimeoutException {
+        UiTestSupport.waitUntilStarted(manager);
+        final List<MapLayer> bases = MapLayerUsage.getInstance().getEnabledSortedBaselayer();
+        final MapLayer first = bases.get(0);
+        final MapLayer other = bases.stream()
+                .filter(layer -> !layer.getGroup().isEmpty() && !layer.getGroup().equals(first.getGroup()))
+                .findFirst().orElseThrow();
+
+        fx(() -> {
+            TrackMap.getInstance().setCurrentBaselayer(other.getKey());
+            return null;
+        });
+        Assertions.assertEquals(Boolean.TRUE, js("myMap.hasLayer(baseMaps[" + Js.string(other.getName()) + "])"));
+        Assertions.assertEquals(Boolean.TRUE, js(layerInput("baseMaps", other.getName()) + ".checked"));
+        Assertions.assertTrue(groupOpen(other.getGroup()), other.getGroup() + " open");
+
+        // leave the map as the other tests expect it
+        fx(() -> {
+            TrackMap.getInstance().setCurrentBaselayer(first.getKey());
+            return null;
+        });
     }
 
     /**
