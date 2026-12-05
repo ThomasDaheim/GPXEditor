@@ -254,8 +254,8 @@ Dieser Task läuft noch mit flacher Auswahl: GPXEditors `toGeoLayer` reicht bis 
   4. „Hike & Bike Map“: Name richtig geschrieben, Wechsel und Overlays wie in Punkt 3.
   5. Preferences → Map Layers:
      - Die Spalte „Group“ zeigt die Gruppen.
-     - Einen Layer in eine neue Gruppe „Test“ stecken und bei einem anderen die Gruppe leeren, dann OK: Die Karte zeigt „Test“, der andere Layer steht auf oberster Ebene.
-     - Nach einem Neustart ist beides noch so.
+     - Einen Layer in eine neue Gruppe „Test“ stecken und bei einem anderen die Gruppe leeren, dann OK.
+     - Nach einem Neustart (Map-Layer-Änderungen wirken wie bisher erst dann – Korrektur nach dem Review) zeigt die Karte „Test“, der andere Layer steht auf oberster Ebene; nach einem weiteren Neustart ist beides noch so.
   6. Preferences → Import (Kopie deiner Einstellungen): Der Baum ist wieder da.
   7. Alle Layer bis auf einen abschalten: Es gibt keine Layer-Auswahl mehr. Danach den alten Stand wiederherstellen.
   8. GeoTagger (`build\install\GeoTagger\bin\GeoTagger.bat`): Die Layer-Auswahl zeigt Gruppen, der Wechsel des Basis-Layers funktioniert, Marker und Tracks verhalten sich wie vorher.
