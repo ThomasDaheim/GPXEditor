@@ -25,13 +25,16 @@
  */
 package tf.gpx.edit.leafletmap;
 
+import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import tf.gpx.edit.helper.GPXEditorPreferences;
+import tf.gpx.edit.helper.PreferencesTestSupport;
 
 /**
- * The group of a map layer in the preferences (plan 3c): tenth field of the preference string, old strings with nine
- * fields keep the group the layer has.
+ * The group of a map layer in the preferences (plan 3c): an own preference key, the preference string of the layer
+ * keeps its nine fields so that older GPXEditor versions can still read it. Strings with a tenth field (the group,
+ * written by the first build of plan 3c) are still read.
  *
  * @author thomas
  */
@@ -62,13 +65,75 @@ public class TestMapLayerGroup {
     }
 
     @Test
-    public void groupRoundTrip() {
+    public void preferenceStringReadableByOldVersion() {
         final MapLayer own = new MapLayer(MapLayer.LayerType.BASELAYER);
         own.setGroup("Mine");
-        final MapLayer copy = new MapLayer(MapLayer.LayerType.BASELAYER);
-        copy.fromPreferenceString(own.toPreferenceString());
-        Assertions.assertEquals("Mine", copy.getGroup());
+        final String stored = own.toPreferenceString();
+        // GPXEditor before plan 3c accepts exactly nine fields, split without -1 - else it overwrites own layers (05.12.)
+        Assertions.assertEquals(9, stored.split(GPXEditorPreferences.PREF_STRING_SEP).length);
+        Assertions.assertFalse(stored.contains("Mine"));
     }
+
+    @Test
+    public void tenFieldStringOfPlan3cStillRead() {
+        final String sep = GPXEditorPreferences.PREF_STRING_SEP;
+        final MapLayer own = new MapLayer(MapLayer.LayerType.BASELAYER);
+        final String nine = own.toPreferenceString();
+        final String ten = nine.substring(0, nine.length() - GPXEditorPreferences.PREF_STRING_SUFFIX.length()) + sep + "Mine"
+                + GPXEditorPreferences.PREF_STRING_SUFFIX;
+        final MapLayer loaded = new MapLayer(MapLayer.LayerType.BASELAYER);
+        loaded.fromPreferenceString(ten);
+        Assertions.assertEquals("Mine", loaded.getGroup());
+    }
+
+    @Test
+    public void groupInOwnPreferenceKey() {
+        PreferencesTestSupport.assumeTestNode();
+        final MapLayer osm = MapLayer.OPENSTREETMAP;
+        MapLayerUsage.getInstance().setMapLayerState(NOT_LOADED);
+        try {
+            GPXEditorPreferences.store().clear();
+            // no key stored: the catalog group stays
+            MapLayerUsage.getInstance().loadPreferences(GPXEditorPreferences.store());
+            Assertions.assertEquals("Streets", osm.getGroup());
+
+            osm.setGroup("Mine");
+            MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
+            Assertions.assertEquals("Mine", GPXEditorPreferences.store().get(MapLayerUsage.prefKeyMaplayerGroup(osm), null));
+            osm.setGroup("Streets");
+            MapLayerUsage.getInstance().loadPreferences(GPXEditorPreferences.store());
+            Assertions.assertEquals("Mine", osm.getGroup());
+
+            // an emptied group is stored as such and wins over the catalog
+            osm.setGroup("");
+            MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
+            osm.setGroup("Streets");
+            MapLayerUsage.getInstance().loadPreferences(GPXEditorPreferences.store());
+            Assertions.assertEquals("", osm.getGroup());
+        } finally {
+            osm.setGroup("Streets");
+            GPXEditorPreferences.store().clear();
+            MapLayerUsage.getInstance().setMapLayerState(null);
+        }
+    }
+
+    // a map that isn't loaded - saving keeps base layer and overlays as stored
+    private static final MapLayerState NOT_LOADED = new MapLayerState() {
+        @Override
+        public boolean isInitialized() {
+            return false;
+        }
+
+        @Override
+        public String getCurrentBaselayer() {
+            throw new IllegalStateException("map not loaded");
+        }
+
+        @Override
+        public Map<String, Boolean> getOverlaysForBaselayer(final MapLayer base) {
+            throw new IllegalStateException("map not loaded");
+        }
+    };
 
     @Test
     public void oldPreferenceStringKeepsCatalogGroup() {
@@ -82,12 +147,14 @@ public class TestMapLayerGroup {
     }
 
     @Test
-    public void emptyGroupSurvivesRoundTrip() {
+    public void emptyGroupOfPlan3cStillRead() {
         final MapLayer osm = copyOf(MapLayer.OPENSTREETMAP);
-        osm.setGroup("");
-        final String stored = osm.toPreferenceString();
+        final String nine = osm.toPreferenceString();
+        // written by plan 3c for an emptied group: the separator before the empty tenth field
+        final String ten = nine.substring(0, nine.length() - GPXEditorPreferences.PREF_STRING_SUFFIX.length())
+                + GPXEditorPreferences.PREF_STRING_SEP + GPXEditorPreferences.PREF_STRING_SUFFIX;
         final MapLayer loaded = copyOf(MapLayer.OPENSTREETMAP);
-        loaded.fromPreferenceString(stored);
+        loaded.fromPreferenceString(ten);
         Assertions.assertEquals("", loaded.getGroup());
     }
 
@@ -107,7 +174,8 @@ public class TestMapLayerGroup {
         final String stored = osm.toPreferenceString();
         final String body = stored.substring(GPXEditorPreferences.PREF_STRING_PREFIX.length(),
                 stored.length() - GPXEditorPreferences.PREF_STRING_SUFFIX.length());
-        final String eleven = GPXEditorPreferences.PREF_STRING_PREFIX + "Other" + sep + body + GPXEditorPreferences.PREF_STRING_SUFFIX;
+        final String eleven = GPXEditorPreferences.PREF_STRING_PREFIX + "Other" + sep + body + sep + "Group"
+                + GPXEditorPreferences.PREF_STRING_SUFFIX;
         final String eight = GPXEditorPreferences.PREF_STRING_PREFIX + "Other" + sep + "u" + sep + "" + sep + "0" + sep + "18" + sep
                 + "a" + sep + "BASELAYER" + sep + "0" + GPXEditorPreferences.PREF_STRING_SUFFIX;
         osm.fromPreferenceString(eleven);

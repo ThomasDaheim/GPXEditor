@@ -195,9 +195,8 @@ public class MapLayer {
                 myAttribution + GPXEditorPreferences.PREF_STRING_SEP +
                 myLayerType.name() + GPXEditorPreferences.PREF_STRING_SEP +
                 myZIndex + GPXEditorPreferences.PREF_STRING_SEP +
-                myTileLayerClass.name() + GPXEditorPreferences.PREF_STRING_SEP +
-                // TFE, 20261205: group as tenth field (plan 3c)
-                myGroup +
+                myTileLayerClass.name() +
+                // TFE, 20261205: no group here - older versions only read nine fields, the group has an own key (plan 3c)
                 GPXEditorPreferences.PREF_STRING_SUFFIX;
     }
 
@@ -209,7 +208,8 @@ public class MapLayer {
         if (!temp.endsWith(GPXEditorPreferences.PREF_STRING_SUFFIX)) {
             return;
         }
-        // TFE, 20261205: -1 keeps an empty group at the end (no strip(): the separator ends with a blank); 9 fields = stored before plan 3c, the layer keeps its group
+        // TFE, 20261205: 10 fields = group written by the first build of plan 3c, still read; -1 keeps its empty group
+        // (no strip(): the separator ends with a blank); 9 fields = the layer keeps its group
         String[] prefs = prefString.substring(GPXEditorPreferences.PREF_STRING_PREFIX.length(), temp.length()-GPXEditorPreferences.PREF_STRING_SUFFIX.length()).
                 split(GPXEditorPreferences.PREF_STRING_SEP, -1);
         if (prefs.length != 9 && prefs.length != 10) {

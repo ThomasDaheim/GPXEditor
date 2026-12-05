@@ -405,6 +405,7 @@ public class MapLayerUsage implements IPreferencesHolder {
             // properties per base layer
 //            System.out.println("Preferences for base " + base.getName() + ": " + GPXEditorPreferenceStore.getInstance().get(prefKeyMaplayer(base), ""));
             base.fromPreferenceString(store.get(prefKeyMaplayer(base), ""));
+            base.setGroup(store.get(prefKeyMaplayerGroup(base), base.getGroup()));
             myLayerConfig.get(base).fromPreferenceString(store.get(prefKeyBaselayer(base), LayerConfig.DEFAULT_PREF_STRING));
 
             // active overlays for base layers - was previously in TrackMap
@@ -426,6 +427,7 @@ public class MapLayerUsage implements IPreferencesHolder {
         for (MapLayer overlay : overlayList) {
             // properties per overlay
              overlay.fromPreferenceString(store.get(prefKeyMaplayer(overlay), ""));
+             overlay.setGroup(store.get(prefKeyMaplayerGroup(overlay), overlay.getGroup()));
              myLayerConfig.get(overlay).fromPreferenceString(store.get(prefKeyOverlay(overlay), LayerConfig.DEFAULT_PREF_STRING));
         }
     }
@@ -449,6 +451,7 @@ public class MapLayerUsage implements IPreferencesHolder {
         for (MapLayer base : getKnownBaselayer()) {
             // properties per base layer
             store.put(prefKeyMaplayer(base), base.toPreferenceString());
+            store.put(prefKeyMaplayerGroup(base), base.getGroup());
             store.put(prefKeyBaselayer(base), myLayerConfig.get(base).toPreferenceString());
 
             // active overlays for enabled base layers - was previously in TrackMap
@@ -475,6 +478,7 @@ public class MapLayerUsage implements IPreferencesHolder {
         for (MapLayer overlay : overlayList) {
             // properties per overlay
             store.put(prefKeyMaplayer(overlay), overlay.toPreferenceString());
+            store.put(prefKeyMaplayerGroup(overlay), overlay.getGroup());
             store.put(prefKeyOverlay(overlay), myLayerConfig.get(overlay).toPreferenceString());
         }
     }
@@ -487,6 +491,7 @@ public class MapLayerUsage implements IPreferencesHolder {
         // 2b. if overlay: enabled/disabled for each baselayer
         if (MapLayer.LayerType.BASELAYER.equals(layer.getLayerType())) {
             GPXEditorPreferences.store().remove(prefKeyMaplayer(layer));
+            GPXEditorPreferences.store().remove(prefKeyMaplayerGroup(layer));
             GPXEditorPreferences.store().remove(prefKeyBaselayer(layer));
             
             for (MapLayer overlay : getKnownOverlays()) {
@@ -494,6 +499,7 @@ public class MapLayerUsage implements IPreferencesHolder {
             }
         } else {
             GPXEditorPreferences.store().remove(prefKeyMaplayer(layer));
+            GPXEditorPreferences.store().remove(prefKeyMaplayerGroup(layer));
             GPXEditorPreferences.store().remove(prefKeyOverlay(layer));
             
             for (MapLayer base : getKnownBaselayer()) {
@@ -506,6 +512,16 @@ public class MapLayerUsage implements IPreferencesHolder {
     private static String prefKeyMaplayer(final MapLayer layer) {
         // no spaces in preference names, please
         return GPXEditorPreferences.MAPLAYER_PREFIX + GPXEditorPreferences.SEPARATOR + layer.getKey().replaceAll("\\s+", "");
+    }
+    /**
+     * Key of the group of the layer: an own key, the preference string of the layer keeps its nine fields - older
+     * GPXEditor versions only read nine and overwrite own layers otherwise (plan 3c, user's manual check 05.12.2026).
+     *
+     * @param layer the layer
+     * @return the key of its group
+     */
+    static String prefKeyMaplayerGroup(final MapLayer layer) {
+        return prefKeyMaplayer(layer) + GPXEditorPreferences.SEPARATOR + "group";
     }
     private static String prefKeyAdditionalMaplayer(final MapLayer.LayerType layerType) {
         // no spaces in preference names, please
