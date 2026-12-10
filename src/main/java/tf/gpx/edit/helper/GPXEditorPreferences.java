@@ -125,6 +125,9 @@ public enum GPXEditorPreferences implements ITypedPreference {
     SHOW_TRACK_SYMBOLS("showTrackSymbols", Boolean.toString(true), Boolean.class),
     // TFE, 20210117: search string for coordinates / names
     SEARCH_URL("searchUrl", "https://www.google.com/search?q=%s", String.class),
+    // TFE, 20261210: Overpass instance for "Search..." in the context menu of the map - overpass-api.de didn't answer
+    // anymore (plan 3d)
+    OVERPASS_URL("overpassUrl", "https://overpass.openstreetmap.fr/api/interpreter", String.class),
     // TFE, 20210117: show/hide waypoint names
     SHOW_WAYPOINT_NAMES("showWaypointNames", Boolean.toString(true), Boolean.class),
 

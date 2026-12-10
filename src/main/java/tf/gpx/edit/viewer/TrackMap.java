@@ -27,16 +27,10 @@ package tf.gpx.edit.viewer;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
-import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -53,6 +47,7 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -62,6 +57,9 @@ import javafx.beans.value.ObservableValue;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Point2D;
 import javafx.scene.CacheHint;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
@@ -128,6 +126,7 @@ import tf.gpx.edit.viewer.MarkerManager.SpecialMarker;
 import tf.gpx.edit.viewer.charts.ChartsPane;
 import tf.helper.general.IPreferencesHolder;
 import tf.helper.general.ObjectsHelper;
+import tf.helper.javafx.ShowAlerts;
 
 /**
  * Show GPXWaypoints of a GPXLineItem in a customized LeafletMapView using own markers and highlight selected ones
@@ -1048,43 +1047,31 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             }
         });
     }
+    // TFE, 20261210: Overpass instance from the preferences, own user agent, in the background; problems are shown to the
+    // user instead of only logged (plan 3d)
     private void searchItems(final SearchItem searchItem, final LatLonElev latlong) {
-        try {
-            final String searchParam = URLEncoder.encode("[out:json];node(around:" + 
-                    GPXEditorPreferences.SEARCH_RADIUS.getAsString() + ".0," + 
-                    latlong.getLatitude() + "," + latlong.getLongitude() + ")" + 
-                    searchItem.getSearchString() + ";out;", "UTF-8");
+        final String query = "[out:json];node(around:" +
+                GPXEditorPreferences.SEARCH_RADIUS.getAsString() + ".0," +
+                latlong.getLatitude() + "," + latlong.getLongitude() + ")" +
+                searchItem.getSearchString() + ";out;";
+        final String endpoint = GPXEditorPreferences.OVERPASS_URL.getAsString();
 
-            final URL url = URI.create("https://overpass-api.de/api/interpreter").toURL();
-            final HttpURLConnection urlConnection = (HttpURLConnection) url.openConnection();
-            urlConnection.setDoOutput(true);
-            urlConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            urlConnection.connect();
-
-            final OutputStream outputStream = urlConnection.getOutputStream();
-            outputStream.write(("data=" + searchParam).getBytes("UTF-8"));
-            outputStream.flush();
-
-            switch (urlConnection.getResponseCode()) {
-                case 200:
-                case 201:
-                    final BufferedReader in = new BufferedReader(new InputStreamReader(urlConnection.getInputStream()));
-                    StringBuilder response = new StringBuilder();
-                    String inputLine;
-                    while ((inputLine = in.readLine()) != null) 
-                        response.append(inputLine).append("\n");
-                    in.close();
-
-                    //System.out.println(response.toString());
-
-                    execScript("showSearchResults(\"" + searchItem.name() + "\", \"" + StringEscapeUtils.escapeEcmaScript(response.toString()) + "\", \"" + searchItem.getResultMarker().getMarkerIcon().getIconJSName() + "\");");
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return new OverpassSearch(endpoint, HttpClient.newHttpClient()).search(query);
+            } catch (IOException | IllegalArgumentException ex) {
+                throw new CompletionException(ex);
             }
-
-        } catch (MalformedURLException ex) {
-            Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (IOException ex) {
-            Logger.getLogger(TrackMap.class.getName()).log(Level.SEVERE, null, ex);
-        }
+        }).whenComplete((response, error) -> Platform.runLater(() -> {
+            if (error == null) {
+                execScript("showSearchResults(\"" + searchItem.name() + "\", \"" + StringEscapeUtils.escapeEcmaScript(response) + "\", \"" + searchItem.getResultMarker().getMarkerIcon().getIconJSName() + "\");");
+            } else {
+                final Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                Logger.getLogger(TrackMap.class.getName()).log(Level.WARNING, "Overpass search failed", cause);
+                ShowAlerts.getInstance().showAlert(Alert.AlertType.ERROR, "Search", "Overpass search failed",
+                        cause.getMessage() + "\n\nOverpass URL: " + endpoint, new ButtonType("OK", ButtonBar.ButtonData.OK_DONE));
+            }
+        }));
     }
     private LatLonElev pointToLatLong(double x, double y) {
         final Point2D point = myMapPane.screenToLocal(x, y);

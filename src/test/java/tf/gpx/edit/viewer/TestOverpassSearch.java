@@ -1,0 +1,120 @@
+/*
+ * Copyright (c) 2014ff Thomas Feuster
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. The name of the author may not be used to endorse or promote products
+ *    derived from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+package tf.gpx.edit.viewer;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The search for points of interest with Overpass (plan 3d) - against a local server, no network.
+ *
+ * @author thomas
+ */
+public class TestOverpassSearch {
+    private static final String QUERY = "[out:json];node(around:500.0,47.26,11.39)[amenity=cafe];out;";
+
+    private HttpServer server;
+    private final AtomicReference<String> contentType = new AtomicReference<>();
+    private final AtomicReference<String> userAgent = new AtomicReference<>();
+    private final AtomicReference<String> body = new AtomicReference<>();
+
+    // a server answering every request with this status, content type and text
+    private OverpassSearch serve(final int status, final String type, final String answer) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/interpreter", exchange -> {
+            contentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+            userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            final byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", type);
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        return new OverpassSearch("http://127.0.0.1:" + server.getAddress().getPort() + "/api/interpreter",
+                HttpClient.newHttpClient());
+    }
+
+    @AfterEach
+    public void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void sendsFormAndUserAgent() throws IOException {
+        serve(200, "application/json", "{\"elements\": []}").search(QUERY);
+        Assertions.assertTrue(contentType.get().startsWith("application/x-www-form-urlencoded"), contentType.get());
+        Assertions.assertEquals("data=" + URLEncoder.encode(QUERY, StandardCharsets.UTF_8), body.get());
+        // the Java default user agent is banned by overpass-api.de
+        Assertions.assertTrue(userAgent.get().startsWith("GPXEditor"), userAgent.get());
+    }
+
+    @Test
+    public void returnsJson() throws IOException {
+        final String json = "{\"elements\": [{\"type\": \"node\", \"id\": 1, \"lat\": 47.26, \"lon\": 11.39}]}";
+        Assertions.assertEquals(json, serve(200, "application/json", json).search(QUERY));
+    }
+
+    @Test
+    public void overpassErrorShowsMessage() throws IOException {
+        final IOException tooMany = Assertions.assertThrows(IOException.class,
+                () -> serve(429, "text/plain", "rate limited").search(QUERY));
+        Assertions.assertTrue(tooMany.getMessage().contains("429"), tooMany.getMessage());
+        stopServer();
+
+        final IOException timeout = Assertions.assertThrows(IOException.class,
+                () -> serve(200, "application/json", "{\"elements\": [], \"remark\": \"runtime error: Query timed out\"}").search(QUERY));
+        Assertions.assertTrue(timeout.getMessage().contains("Query timed out"), timeout.getMessage());
+        stopServer();
+
+        // an instance without database answers 200 with an HTML page
+        final IOException html = Assertions.assertThrows(IOException.class,
+                () -> serve(200, "text/html; charset=utf-8", "<html><body><p><strong style=\"color:#FF0000\">Error</strong>:"
+                        + " runtime error: open64: 2 No such file or directory </p></body></html>").search(QUERY));
+        Assertions.assertTrue(html.getMessage().contains("runtime error: open64"), html.getMessage());
+    }
+
+    @Test
+    public void unreachableServer() throws IOException {
+        final OverpassSearch search = serve(200, "application/json", "{}");
+        stopServer();
+        server = null;
+        Assertions.assertThrows(IOException.class, () -> search.search(QUERY));
+    }
+}

@@ -171,6 +171,7 @@ public class PreferenceEditor extends AbstractStage {
     private final CheckBox trackSymbolChkBox = new CheckBox();
     private final CheckBox waypointNameChkBox = new CheckBox();
     private final TextField searchUrlText = initWideTextField(new TextField(), 400);
+    private final TextField overpassUrlText = initWideTextField(new TextField(), 400);
     private final CheckBox imageChkBox = new CheckBox();
     private final TextField imagePathText = initWideTextField(new TextField(), 400);
     private final TextField defaultImagePathText = initWideTextField(new TextField(), 400);
@@ -458,7 +459,14 @@ public class PreferenceEditor extends AbstractStage {
         // search URL
         addPrefInput(
                 "Search URL:", searchUrlText, 
-                "Search URL using '%s' for String.format()", 
+                "Search URL using '%s' for String.format()",
+                0, rowNum, 3, 1);
+
+        rowNum++;
+        // TFE, 20261210: Overpass instance for "Search..." in the context menu of the map (plan 3d)
+        addPrefInput(
+                "Overpass URL:", overpassUrlText,
+                "Overpass interpreter for 'Search...' in the context menu of the map",
                 0, rowNum, 3, 1);
 
         rowNum++;
@@ -972,6 +980,7 @@ public class PreferenceEditor extends AbstractStage {
         trackSymbolChkBox.setSelected(GPXEditorPreferences.SHOW_TRACK_SYMBOLS.getAsType());
         searchText.setText(GPXEditorPreferences.SEARCH_RADIUS.getAsString());
         searchUrlText.setText(GPXEditorPreferences.SEARCH_URL.getAsType());
+        overpassUrlText.setText(GPXEditorPreferences.OVERPASS_URL.getAsType());
         imageChkBox.setSelected(GPXEditorPreferences.SHOW_IMAGES_ON_MAP.getAsType());
         imagePathText.setText(GPXEditorPreferences.IMAGE_INFO_PATH.getAsType());
         defaultImagePathText.setText(GPXEditorPreferences.DEFAULT_IMAGE_PATH.getAsType());
@@ -1019,6 +1028,9 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.SHOW_TRACK_SYMBOLS.put(trackSymbolChkBox.isSelected());
         GPXEditorPreferences.SEARCH_RADIUS.put(Math.max(Integer.valueOf("0"+searchText.getText().trim()), 0));
         GPXEditorPreferences.SEARCH_URL.put(searchUrlText.getText().trim());
+        // empty: back to the default instance
+        final String overpassUrl = overpassUrlText.getText().trim();
+        GPXEditorPreferences.OVERPASS_URL.put(overpassUrl.isEmpty() ? GPXEditorPreferences.OVERPASS_URL.getDefaultValue() : overpassUrl);
         
         final WaypointSmoothing.SmoothingAlgorithm smoothingAlgo = EnumHelper.getInstance().selectedEnumChoiceBox(WaypointSmoothing.SmoothingAlgorithm.class, smoothingAlgoChoiceBox);
         GPXEditorPreferences.SMOOTHING_ALGORITHM.put(smoothingAlgo.name());
