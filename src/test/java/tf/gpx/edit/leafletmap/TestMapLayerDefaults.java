@@ -31,7 +31,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Characterization of the standard map layers (plan 3a, task 2): their values are stored in the preferences of the
- * users (key = name) and move to GeoHelper's catalog - nothing may change.
+ * users (key = name) and move to GeoHelper's catalog - nothing may change. Exception plan 3d: layers of dead services are
+ * gone (Hike &amp; Bike Map, MTB Map, Contour Lines), Hill Shading comes from waymarkedtrails.org.
  *
  * @author thomas
  */
@@ -78,16 +79,13 @@ public class TestMapLayerDefaults {
             base("DE: TopPlusOpen", "http://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png", 0, 18,
                     "Map data: &copy; geodatenzentrum.de", MapLayer.TileLayerClass.STANDARD),
             base("ES: Topo (IGN)", "http://www.ign.es/wmts/mapa-raster?service=WMTS&request=GetTile&version=1.0.0&format=image/jpeg&layer=MTN&tilematrixset=GoogleMapsCompatible&style=default&tilematrix={z}&tilerow={y}&tilecol={x}",
-                    0, 18, "Map data: &copy; IGN.es", MapLayer.TileLayerClass.STANDARD),
-            base("Hike & Bike Map", "http://{s}.tiles.wmflabs.org/hikebike/{z}/{x}/{y}.png", 0, 18,
-                    "&copy; HikeBikeMap.org, Map data &copy; OpenStreetMap and contributors", MapLayer.TileLayerClass.STANDARD),
-            base("MTB Map", "http://tile.mtbmap.cz/mtbmap_tiles/{z}/{x}/{y}.png", 0, 18, "&copy; OpenStreetMap and USGS",
-                    MapLayer.TileLayerClass.STANDARD));
+                    0, 18, "Map data: &copy; IGN.es", MapLayer.TileLayerClass.STANDARD));
 
     private static final List<Expected> OVERLAYS = List.of(
-            overlay("Contour Lines", "https://maps.heigit.org/openmapsurfer/tiles/asterc/webmercator/{z}/{x}/{y}.png",
-                    "Imagery from GIScience Research Group @ University of Heidelberg | Map data ASTER GDEM", 90),
-            overlay("Hill Shading", "https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png", "&copy; OpenStreetMap", 91),
+            // TFE, 20261210: transparent tiles of waymarkedtrails.org, up to zoom 16 (plan 3d)
+            new Expected("Hill Shading", "https://hillshading.waymarkedtrails.org/srtm/{z}/{x}/{-y}.png", "", 0, 16,
+                    "Hillshading: <a href=\"https://waymarkedtrails.org\">waymarkedtrails.org</a> (SRTM)", MapLayer.LayerType.OVERLAY, 91,
+                    MapLayer.TileLayerClass.STANDARD),
             overlay("Hiking Trails", "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png", WAYMARKED, 100),
             overlay("Cycling Trails", "https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png", WAYMARKED, 101),
             overlay("MTB Trails", "https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png", WAYMARKED, 102),
@@ -116,7 +114,7 @@ public class TestMapLayerDefaults {
     }
 
     /**
-     * The 16 standard base layers in their order.
+     * The 14 standard base layers in their order.
      */
     @Test
     public void defaultBaselayersUnchanged() {
@@ -124,7 +122,7 @@ public class TestMapLayerDefaults {
     }
 
     /**
-     * The 7 standard overlays in their order.
+     * The 6 standard overlays in their order.
      */
     @Test
     public void defaultOverlaysUnchanged() {

@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
@@ -100,6 +101,7 @@ import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.geo.LatLon;
+import tf.geo.map.ExpandedGroups;
 import tf.geo.map.Js;
 import tf.geo.map.LeafletMapView;
 import tf.geo.map.MapConfig;
@@ -342,6 +344,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
     private boolean isLoaded = false;
     private boolean isInitialized = false;
+    // TFE, 20261210: no open groups stored - a change of the base layer opens its group in the tree (plan 3d)
+    private boolean expandSelectedGroup = true;
     // TFE, 20261129: panes, mouse handlers and context menu of the map exist - they survive a new map page
     private boolean isFxSetUp = false;
     
@@ -421,7 +425,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
         // TFE, 20261202: GeoHelper's map (plan 3a): zoom buttons top right, scale bottom left, coordinates top left
         final IGeoCoordinate center = GPXEditorParameters.getInstance().getMapCenter();
-        final MapConfig myMapConfig = new MapConfig(
+        final MapConfig defaultConfig = new MapConfig(
                 myBaselayer.stream().map(MapLayer::toGeoLayer).toList(),
                 myOverlays.stream().map(MapLayer::toGeoLayer).toList(),
                 new LatLon(center.getLatitude(), center.getLongitude()),
@@ -430,6 +434,11 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 15,
                 ZoomControl.TOP_RIGHT,
                 EnumSet.of(MapFeature.COORDINATES));
+        // TFE, 20261210: the groups of the layer tree as the user left them; nothing stored: the group of the shown base
+        // layer is opened (plan 3d)
+        final Optional<Set<String>> expandedGroups = ExpandedGroups.fromPreference(GPXEditorPreferences.MAP_EXPANDED_GROUPS.getAsString());
+        expandSelectedGroup = expandedGroups.isEmpty();
+        final MapConfig myMapConfig = expandedGroups.map(defaultConfig::withExpandedGroups).orElse(defaultConfig);
 
         // TFE, 20261129: initMap() runs again after Preferences -> Import (GPXEditor.initialize): displayMap() loads a new
         // page without our scripts - onMapCreated() adds them again
@@ -490,6 +499,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
             // map helper functions for manipulating layer control entries
             // TFE, 20261205: unminified - the .min.js was older and didn't switch overlays per base layer (plan 3c, point 7)
+            // TFE, 20261210: with stored open groups a change of the base layer doesn't open its group (plan 3d)
+            execScript("var expandSelectedGroup = " + expandSelectedGroup + ";");
             addScriptFromPath(LEAFLET_PATH + "/LayerControl.js");
             // set api key for open cycle map
 //            execScript("changeMapLayerUrl(1, \"https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=" + GPXEditorPreferences.OPENCYCLEMAP_API_KEY.getAsString() + "\");");

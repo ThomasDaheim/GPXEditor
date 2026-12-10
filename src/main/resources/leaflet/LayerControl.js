@@ -156,8 +156,8 @@ function setCurrentBaselayer(name) {
         // no event from the layer control: already shown (e.g. the first one at the start) or no layer control at all
         baselayerchange({layer: layer});
     }
-    // changes on the map rebuild a tree with all groups collapsed - open the one of the base layer again
-    if (typeof controlLayer !== 'undefined' && controlLayer.expandSelected) {
+    // open the group of the base layer in the tree - not if the user's open groups were given (plan 3d)
+    if (typeof controlLayer !== 'undefined' && controlLayer.expandSelected && expandSelectedGroup) {
         controlLayer.expandSelected();
     }
 }
@@ -227,7 +227,7 @@ function baselayerchange(e) {
     if (typeof controlLayer !== 'undefined' && controlLayer._handlingClick) {
         setTimeout(function () {
             controlLayer._update();
-            if (controlLayer.expandSelected) {
+            if (controlLayer.expandSelected && expandSelectedGroup) {
                 controlLayer.expandSelected();
             }
         }, 0);

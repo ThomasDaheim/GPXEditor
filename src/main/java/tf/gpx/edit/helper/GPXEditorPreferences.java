@@ -96,6 +96,8 @@ public enum GPXEditorPreferences implements ITypedPreference {
     ALWAYS_SHOW_FILE_WAYPOINTS("alwaysShowFileWaypoints", Boolean.toString(false), Boolean.class),
     MAX_WAYPOINTS_TO_SHOW("maxWaypointsToShow", Integer.toString(GPXTrackviewer.MAX_WAYPOINTS), Integer.class),
     INITIAL_BASELAYER("initialBaselayer", "", String.class),
+    // TFE, 20261210: open groups of the layer tree, e.g. "[ Topo ::: Trails ]" - empty: none stored (plan 3d)
+    MAP_EXPANDED_GROUPS("mapExpandedGroups", "", String.class),
     AUTO_ASSIGN_HEIGHT("autoAssignHeight", Boolean.toString(false), Boolean.class),
     // TFE, 20200214: some more options for chart pane
     // inspired by https://www.gpsvisualizer.com/tutorials/profiles_in_maps.html

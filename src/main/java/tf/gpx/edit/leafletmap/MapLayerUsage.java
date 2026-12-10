@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import tf.geo.map.ExpandedGroups;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.viewer.TrackMap;
 import tf.helper.general.IPreferencesHolder;
@@ -156,10 +157,6 @@ public class MapLayerUsage implements IPreferencesHolder {
             setLayerIndex(layer, layerIndex++);
             setLayerEnabled(layer, true);
         }
-        // I don't like those too much...
-        setLayerEnabled(MapLayer.HIKE_BIKE_MAP, false);
-        setLayerEnabled(MapLayer.MTB_MAP, false);
-        
         // overlays
         layerIndex = -1;
         for (MapLayer layer : overlays) {
@@ -441,6 +438,9 @@ public class MapLayerUsage implements IPreferencesHolder {
         // store current baselayer
         if (mapLoaded) {
             GPXEditorPreferences.INITIAL_BASELAYER.put(mapState.getCurrentBaselayer());
+            // TFE, 20261210: open groups of the layer tree, own key (K27) - none known without tree: stored ones stay (plan 3d)
+            mapState.getExpandedGroups().ifPresent(groups ->
+                    GPXEditorPreferences.MAP_EXPANDED_GROUPS.put(ExpandedGroups.toPreference(groups)));
         }
         
         // store non-default baselayer and overlays
@@ -508,8 +508,8 @@ public class MapLayerUsage implements IPreferencesHolder {
         }
     }
     
-    // helper to create key for pref store
-    private static String prefKeyMaplayer(final MapLayer layer) {
+    // helper to create key for pref store - package visible for the tests
+    static String prefKeyMaplayer(final MapLayer layer) {
         // no spaces in preference names, please
         return GPXEditorPreferences.MAPLAYER_PREFIX + GPXEditorPreferences.SEPARATOR + layer.getKey().replaceAll("\\s+", "");
     }

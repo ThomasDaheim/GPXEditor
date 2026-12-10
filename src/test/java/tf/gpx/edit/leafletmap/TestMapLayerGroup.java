@@ -58,8 +58,8 @@ public class TestMapLayerGroup {
     @Test
     public void catalogGroups() {
         Assertions.assertEquals("Streets", MapLayer.OPENSTREETMAP.getGroup());
-        Assertions.assertEquals("Sport", MapLayer.HIKE_BIKE_MAP.getGroup());
-        Assertions.assertEquals("Terrain", MapLayer.CONTOUR_LINES.getGroup());
+        Assertions.assertEquals("Sport", MapLayer.OPENCYCLEMAP.getGroup());
+        Assertions.assertEquals("Terrain", MapLayer.HILL_SHADING.getGroup());
         Assertions.assertEquals("", MapLayer.RAILWAY_LINES.getGroup());
         Assertions.assertEquals("", new MapLayer(MapLayer.LayerType.BASELAYER).getGroup());
     }

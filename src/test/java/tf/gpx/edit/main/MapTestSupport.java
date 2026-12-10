@@ -127,6 +127,17 @@ final class MapTestSupport {
     }
 
     /**
+     * Opens or closes a group of the tree as the user does: a click on its header (plan 3d).
+     *
+     * @param group name of a group in the tree of the layer control
+     */
+    static void toggleGroup(final String group) {
+        js("Array.from(document.querySelectorAll('.leaflet-layerstree-header-name'))"
+                + ".filter(function(e) { return e.textContent === " + Js.string(group) + "; })[0]"
+                + ".closest('.leaflet-layerstree-header').click();");
+    }
+
+    /**
      * @param condition JavaScript condition on a layer "l" of the map
      * @return number of layers of the map that fulfill it
      */

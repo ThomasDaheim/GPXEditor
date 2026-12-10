@@ -229,6 +229,11 @@ public class MapLayer {
         if (prefs.length == 10) {
             myGroup = prefs[9];
         }
+        // TFE, 20261210: a standard layer stores its URL - one the catalog has retired (dead service, or the opaque
+        // relief used instead of the dead hill shading) gets the current one; own layers keep theirs (plan 3d)
+        if (!additional) {
+            tf.geo.map.MapLayer.replacementUrl(myURL).ifPresent(url -> myURL = url);
+        }
     }
 
     public String getKey() {
@@ -387,9 +392,9 @@ public class MapLayer {
     public static MapLayer OPENTOPOMAP = new MapLayer(tf.geo.map.MapLayer.OPENTOPOMAP);
     public static MapLayer DE_TOPOPLUSOPEN = new MapLayer(tf.geo.map.MapLayer.DE_TOPOPLUSOPEN);
     public static MapLayer ES_TOPOIGN = new MapLayer(tf.geo.map.MapLayer.ES_TOPOIGN);
-    public static MapLayer HIKE_BIKE_MAP = new MapLayer(tf.geo.map.MapLayer.HIKE_BIKE_MAP);
-    public static MapLayer MTB_MAP = new MapLayer(tf.geo.map.MapLayer.MTB_MAP);
-    
+    // TFE, 20261210: Hike & Bike Map and MTB Map are gone with their services (plan 3d) - CyclOSM of GeoHelper's catalog
+    // isn't a standard layer here: users may have added it as own layer already, two layers with the same name clash
+
     // TODO: make observable list
     private static final List<MapLayer> myBaselayer = new ArrayList<>(
             Arrays.asList(
@@ -406,16 +411,14 @@ public class MapLayer {
                     MapLayer.BING_AERIAL, 
                     MapLayer.OPENTOPOMAP, 
                     MapLayer.DE_TOPOPLUSOPEN, 
-                    MapLayer.ES_TOPOIGN, 
-                    MapLayer.HIKE_BIKE_MAP, 
-                    MapLayer.MTB_MAP));
+                    MapLayer.ES_TOPOIGN));
     
     public static List<MapLayer> getDefaultBaselayer() {
         return myBaselayer;
     }
     
     // overlays
-    public static MapLayer CONTOUR_LINES = new MapLayer(tf.geo.map.MapLayer.CONTOUR_LINES);
+    // TFE, 20261210: Contour Lines is gone with its service, no free transparent replacement (plan 3d)
     public static MapLayer HILL_SHADING = new MapLayer(tf.geo.map.MapLayer.HILL_SHADING);
     public static MapLayer HIKING_TRAILS = new MapLayer(tf.geo.map.MapLayer.HIKING_TRAILS);
     public static MapLayer CYCLING_TRAILS = new MapLayer(tf.geo.map.MapLayer.CYCLING_TRAILS);
@@ -427,8 +430,7 @@ public class MapLayer {
     // TODO: make observable list
     private static final List<MapLayer> myOverlays = new ArrayList<>(
             Arrays.asList(
-                    MapLayer.CONTOUR_LINES, 
-                    MapLayer.HILL_SHADING, 
+                    MapLayer.HILL_SHADING,
                     MapLayer.HIKING_TRAILS, 
                     MapLayer.CYCLING_TRAILS, 
                     MapLayer.MTB_TRAILS, 

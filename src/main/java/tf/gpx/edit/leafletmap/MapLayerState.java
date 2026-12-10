@@ -26,6 +26,8 @@
 package tf.gpx.edit.leafletmap;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * What the map shows of its layers - asked by MapLayerUsage when the preferences are saved (plan 3a, K8).
@@ -48,4 +50,13 @@ public interface MapLayerState {
      * @return name of each overlay and whether it is on for this base layer - empty for a base layer not on the map
      */
     Map<String, Boolean> getOverlaysForBaselayer(MapLayer base);
+
+    /**
+     * TFE, 20261210: open groups of the layer tree (plan 3d) - the map of GeoHelper knows them.
+     *
+     * @return names of the open groups, empty if the map has no tree
+     */
+    default Optional<Set<String>> getExpandedGroups() {
+        return Optional.empty();
+    }
 }

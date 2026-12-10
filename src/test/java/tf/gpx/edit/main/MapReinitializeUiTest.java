@@ -146,17 +146,19 @@ public class MapReinitializeUiTest {
     }
 
     /**
-     * "Hike &amp; Bike Map": a tree sends the index as name and the label is HTML - the overlays of this base layer are
-     * stored and come back with it (plan 3c, LayerControl.js finds the layer by object).
+     * A name with "&amp;": a tree sends the index as name and the label is HTML - the overlays of this base layer are
+     * stored and come back with it (plan 3c, LayerControl.js finds the layer by object). Was "Hike &amp; Bike Map" -
+     * gone with its dead service (plan 3d): a standard layer gets such a name for the test.
      */
     @Test
     public void ampersandLayerKeepsOverlays(final FxRobot robot) throws TimeoutException {
         final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
-        final MapLayer hikeBike = MapLayer.HIKE_BIKE_MAP;
-        Assertions.assertEquals("Hike & Bike Map", hikeBike.getName());
+        final MapLayer hikeBike = MapLayer.ES_TOPOIGN;
+        final String name = hikeBike.getName();
         final boolean wasEnabled = hikeBike.isEnabled();
         try {
             robot.interact(() -> {
+                hikeBike.setName("Hike & Bike Map");
                 hikeBike.setEnabled(true);
                 MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
             });
@@ -180,9 +182,37 @@ public class MapReinitializeUiTest {
             setBaselayer(other);
         } finally {
             robot.interact(() -> {
+                hikeBike.setName(name);
                 hikeBike.setEnabled(wasEnabled);
                 MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store());
             });
+            newPage(robot, controller, manager);
+        }
+    }
+
+    /**
+     * Groups the user opened or closed are stored and the new page shows them so - also the group of the shown base
+     * layer stays closed if it was closed (plan 3d).
+     */
+    @Test
+    public void expandedGroupsStoredAndRestored(final FxRobot robot) throws TimeoutException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final MapLayer shown = MapLayerUsage.getInstance().getEnabledSortedBaselayer().get(0);
+        final String baseGroup = shown.getGroup();
+        Assertions.assertTrue(MapTestSupport.groupOpen(baseGroup), "nothing stored: group of the base layer open");
+        Assertions.assertFalse(MapTestSupport.groupOpen("Satellite"));
+        try {
+            MapTestSupport.toggleGroup("Satellite");
+            MapTestSupport.toggleGroup(baseGroup);
+            robot.interact(() -> MapLayerUsage.getInstance().savePreferences(GPXEditorPreferences.store()));
+            Assertions.assertEquals("[ Satellite ]", GPXEditorPreferences.MAP_EXPANDED_GROUPS.getAsString());
+
+            newPage(robot, controller, manager);
+            Assertions.assertEquals(shown.getKey(), MapTestSupport.fx(() -> TrackMap.getInstance().getCurrentBaselayer()));
+            Assertions.assertTrue(MapTestSupport.groupOpen("Satellite"), "Satellite open");
+            Assertions.assertFalse(MapTestSupport.groupOpen(baseGroup), baseGroup + " closed as stored");
+        } finally {
+            GPXEditorPreferences.MAP_EXPANDED_GROUPS.put("");
             newPage(robot, controller, manager);
         }
     }
