@@ -25,6 +25,9 @@
  */
 package tf.gpx.edit.viewer;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -47,8 +50,7 @@ public final class OverpassSearch {
     /** User agent of the requests - Overpass instances want to know who asks. */
     static final String USER_AGENT = "GPXEditor (+https://github.com/ThomasDaheim/GPXEditor)";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
-    // "remark" of a JSON answer, e.g. "runtime error: Query timed out ..."
-    private static final Pattern REMARK = Pattern.compile("\"remark\"\\s*:\\s*\"([^\"]*)\"");
+    private static final ObjectMapper JSON = new ObjectMapper();
     // error of an HTML answer, e.g. of an instance without database
     private static final Pattern HTML_ERROR = Pattern.compile("Error</strong>:\\s*([^<]*)");
     private static final int MAX_MESSAGE = 200;
@@ -88,13 +90,21 @@ public final class OverpassSearch {
         if (response.statusCode() != 200) {
             throw new IOException("Overpass answered HTTP " + response.statusCode() + ": " + shorten(text(answer)));
         }
-        final Matcher htmlError = HTML_ERROR.matcher(answer);
-        if (htmlError.find()) {
-            throw new IOException("Overpass error: " + shorten(htmlError.group(1)));
+        final JsonNode json;
+        try {
+            json = JSON.readTree(answer);
+        } catch (JsonProcessingException ex) {
+            // e.g. an instance without database or a proxy page - both come with 200
+            final Matcher htmlError = HTML_ERROR.matcher(answer);
+            throw new IOException("Overpass error: " + shorten(htmlError.find() ? htmlError.group(1) : text(answer)), ex);
         }
-        final Matcher remark = REMARK.matcher(answer);
-        if (remark.find() && remark.group(1).contains("error")) {
-            throw new IOException("Overpass error: " + shorten(remark.group(1)));
+        if (json == null || !json.isObject()) {
+            throw new IOException("Overpass error: no JSON object - " + shorten(text(answer)));
+        }
+        // only the remark of the answer itself, "remark" is an OSM key in the elements as well
+        final String remark = json.path("remark").asText("");
+        if (remark.contains("error")) {
+            throw new IOException("Overpass error: " + shorten(remark));
         }
         return answer;
     }

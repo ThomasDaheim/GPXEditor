@@ -230,9 +230,15 @@ public class MapLayer {
             myGroup = prefs[9];
         }
         // TFE, 20261210: a standard layer stores its URL - one the catalog has retired (dead service, or the opaque
-        // relief used instead of the dead hill shading) gets the current one; own layers keep theirs (plan 3d)
+        // relief used instead of the dead hill shading) gets the current one - with its zoom levels and attribution, the
+        // new service may have fewer zoom levels; own layers keep theirs (plan 3d)
         if (!additional) {
-            tf.geo.map.MapLayer.replacementUrl(myURL).ifPresent(url -> myURL = url);
+            tf.geo.map.MapLayer.replacement(myURL).ifPresent(current -> {
+                myURL = current.url();
+                myMinZoom = current.minZoom();
+                myMaxZoom = current.maxZoom();
+                myAttribution = current.attribution();
+            });
         }
     }
 

@@ -69,6 +69,25 @@ public class TestMapLayerUrls {
     }
 
     @Test
+    public void retiredUrlTakesZoomAndAttribution() {
+        // review of plan 3d: every stored Hill Shading has max zoom 18 and the OSM attribution - with only the URL
+        // replaced, Leaflet asks waymarkedtrails for zoom 17/18 tiles it doesn't have and the relief vanishes
+        final MapLayer hillShading = MapLayer.HILL_SHADING;
+        final String original = hillShading.toPreferenceString();
+        final String sep = GPXEditorPreferences.PREF_STRING_SEP;
+        try {
+            hillShading.fromPreferenceString(GPXEditorPreferences.PREF_STRING_PREFIX + "Hill Shading" + sep + ARCGIS_RELIEF
+                    + sep + sep + "0" + sep + "18" + sep + "&copy; OpenStreetMap" + sep + "OVERLAY" + sep + "91" + sep
+                    + "STANDARD" + GPXEditorPreferences.PREF_STRING_SUFFIX);
+            Assertions.assertEquals(tf.geo.map.MapLayer.HILL_SHADING.url(), hillShading.getURL());
+            Assertions.assertEquals(tf.geo.map.MapLayer.HILL_SHADING.maxZoom(), hillShading.getMaxZoom());
+            Assertions.assertEquals(tf.geo.map.MapLayer.HILL_SHADING.attribution(), hillShading.getAttribution());
+        } finally {
+            hillShading.fromPreferenceString(original);
+        }
+    }
+
+    @Test
     public void ownUrlKept() {
         final MapLayer osm = MapLayer.OPENSTREETMAP;
         final String original = osm.toPreferenceString();

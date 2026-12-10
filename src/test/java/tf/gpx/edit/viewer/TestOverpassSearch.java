@@ -111,6 +111,21 @@ public class TestOverpassSearch {
     }
 
     @Test
+    public void notJsonShowsMessage() throws IOException {
+        // review of plan 3d: a proxy or maintenance page with 200 went to the map, JSON.parse failed there unseen
+        final IOException page = Assertions.assertThrows(IOException.class,
+                () -> serve(200, "text/html", "<html><body><h1>Down for maintenance</h1></body></html>").search(QUERY));
+        Assertions.assertTrue(page.getMessage().contains("Down for maintenance"), page.getMessage());
+    }
+
+    @Test
+    public void remarkTagInResultKept() throws IOException {
+        // "remark" is an OSM key too - only the remark of the answer itself is an Overpass error
+        final String json = "{\"elements\": [{\"type\": \"node\", \"id\": 1, \"tags\": {\"remark\": \"survey error 5 m\"}}]}";
+        Assertions.assertEquals(json, serve(200, "application/json", json).search(QUERY));
+    }
+
+    @Test
     public void unreachableServer() throws IOException {
         final OverpassSearch search = serve(200, "application/json", "{}");
         stopServer();
