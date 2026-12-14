@@ -29,11 +29,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
@@ -55,26 +59,43 @@ public final class OverpassSearch {
     private static final Pattern HTML_ERROR = Pattern.compile("Error</strong>:\\s*([^<]*)");
     private static final int MAX_MESSAGE = 200;
 
-    private final URI endpoint;
+    private final String endpoint;
     private final HttpClient client;
+    private final Duration timeout;
 
     /**
-     * @param endpoint URL of the interpreter, e.g. "https://overpass.openstreetmap.fr/api/interpreter"
+     * @param endpoint URL of the interpreter, e.g. "https://overpass.openstreetmap.fr/api/interpreter" - checked by
+     *        search(), an invalid one gives its message there
      * @param client client for the requests
      */
     public OverpassSearch(final String endpoint, final HttpClient client) {
-        this.endpoint = URI.create(Objects.requireNonNull(endpoint).trim());
+        this(endpoint, client, TIMEOUT);
+    }
+
+    // with another timeout - for tests
+    OverpassSearch(final String endpoint, final HttpClient client, final Duration timeout) {
+        this.endpoint = Objects.requireNonNull(endpoint).trim();
         this.client = Objects.requireNonNull(client);
+        this.timeout = Objects.requireNonNull(timeout);
     }
 
     /**
      * @param overpassQuery query in Overpass QL, e.g. "[out:json];node(around:500,47.26,11.39)[amenity=cafe];out;"
      * @return the answer of the instance (JSON)
-     * @throws IOException if the instance can't be reached or answers with an error - the message tells what happened
+     * @throws IOException if the URL is invalid, the instance can't be reached or answers with an error - the message
+     *         tells the user what happened
      */
     public String search(final String overpassQuery) throws IOException {
-        final HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(TIMEOUT)
+        final URI uri;
+        final HttpRequest.Builder builder;
+        try {
+            uri = new URI(endpoint);
+            builder = HttpRequest.newBuilder(uri);
+        } catch (URISyntaxException | IllegalArgumentException ex) {
+            throw new IOException("'" + endpoint + "' is not a valid URL", ex);
+        }
+        final HttpRequest request = builder
+                .timeout(timeout)
                 .header("User-Agent", USER_AGENT)
                 .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
                 .POST(HttpRequest.BodyPublishers.ofString("data=" + URLEncoder.encode(overpassQuery, StandardCharsets.UTF_8)))
@@ -85,6 +106,14 @@ public final class OverpassSearch {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException("Overpass search interrupted", ex);
+        } catch (HttpTimeoutException ex) {
+            throw new IOException("Overpass server " + uri.getHost() + " didn't answer within " + timeout.toSeconds() + " s", ex);
+        } catch (ConnectException | UnknownHostException ex) {
+            // Java's ConnectException has no message - "null" told the user nothing (manual check of plan 3d)
+            throw new IOException("Overpass server " + uri.getHost() + " can't be reached", ex);
+        } catch (IOException ex) {
+            throw new IOException("Overpass server " + uri.getHost() + ": "
+                    + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()), ex);
         }
         final String answer = response.body() == null ? "" : response.body();
         if (response.statusCode() != 200) {

@@ -88,6 +88,24 @@ public class TestMapLayerUrls {
     }
 
     @Test
+    public void catalogOpacityReachesMap() {
+        // manual check of plan 3d: hill shading half opaque - a value of the catalog, not stored in the preferences
+        final MapLayer hillShading = MapLayer.HILL_SHADING;
+        final String original = hillShading.toPreferenceString();
+        try {
+            Assertions.assertEquals(0.5, hillShading.toGeoLayer().opacity());
+            hillShading.fromPreferenceString(original);
+            Assertions.assertEquals(0.5, hillShading.toGeoLayer().opacity());
+            // the preference string keeps its nine fields
+            Assertions.assertEquals(9, hillShading.toPreferenceString().split(GPXEditorPreferences.PREF_STRING_SEP).length);
+        } finally {
+            hillShading.fromPreferenceString(original);
+        }
+        Assertions.assertEquals(1.0, MapLayer.OPENSTREETMAP.toGeoLayer().opacity());
+        Assertions.assertEquals(1.0, new MapLayer(MapLayer.LayerType.OVERLAY).toGeoLayer().opacity());
+    }
+
+    @Test
     public void ownUrlKept() {
         final MapLayer osm = MapLayer.OPENSTREETMAP;
         final String original = osm.toPreferenceString();

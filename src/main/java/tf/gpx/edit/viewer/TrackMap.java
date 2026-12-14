@@ -1059,7 +1059,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         CompletableFuture.supplyAsync(() -> {
             try {
                 return new OverpassSearch(endpoint, HttpClient.newHttpClient()).search(query);
-            } catch (IOException | IllegalArgumentException ex) {
+            } catch (IOException ex) {
                 throw new CompletionException(ex);
             }
         }).whenComplete((response, error) -> Platform.runLater(() -> {
@@ -1067,9 +1067,16 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 execScript("showSearchResults(\"" + searchItem.name() + "\", \"" + StringEscapeUtils.escapeEcmaScript(response) + "\", \"" + searchItem.getResultMarker().getMarkerIcon().getIconJSName() + "\");");
             } else {
                 final Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                Logger.getLogger(TrackMap.class.getName()).log(Level.WARNING, "Overpass search failed", cause);
+                if (cause instanceof IOException) {
+                    // expected (server down, wrong URL, ...): OverpassSearch's message says it all, no stack trace
+                    Logger.getLogger(TrackMap.class.getName()).log(Level.WARNING, "Overpass search failed: {0}", cause.getMessage());
+                } else {
+                    Logger.getLogger(TrackMap.class.getName()).log(Level.WARNING, "Overpass search failed", cause);
+                }
+                final String message = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
                 ShowAlerts.getInstance().showAlert(Alert.AlertType.ERROR, "Search", "Overpass search failed",
-                        cause.getMessage() + "\n\nOverpass URL: " + endpoint, new ButtonType("OK", ButtonBar.ButtonData.OK_DONE));
+                        message + "\n\nCheck \"'Search...' server (Overpass)\" in the preferences - currently: " + endpoint,
+                        new ButtonType("OK", ButtonBar.ButtonData.OK_DONE));
             }
         }));
     }

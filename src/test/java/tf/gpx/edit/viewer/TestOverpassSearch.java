@@ -32,6 +32,7 @@ import java.net.InetSocketAddress;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -130,6 +131,34 @@ public class TestOverpassSearch {
         final OverpassSearch search = serve(200, "application/json", "{}");
         stopServer();
         server = null;
-        Assertions.assertThrows(IOException.class, () -> search.search(QUERY));
+        final IOException unreachable = Assertions.assertThrows(IOException.class, () -> search.search(QUERY));
+        // manual check of plan 3d: the message was "null" (ConnectException has none)
+        Assertions.assertTrue(unreachable.getMessage().contains("can't be reached")
+                && unreachable.getMessage().contains("127.0.0.1"), unreachable.getMessage());
+    }
+
+    @Test
+    public void slowServerShowsMessage() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/interpreter", exchange -> {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        server.start();
+        final OverpassSearch search = new OverpassSearch("http://127.0.0.1:" + server.getAddress().getPort() + "/api/interpreter",
+                HttpClient.newHttpClient(), Duration.ofMillis(200));
+        final IOException slow = Assertions.assertThrows(IOException.class, () -> search.search(QUERY));
+        Assertions.assertTrue(slow.getMessage().contains("didn't answer within"), slow.getMessage());
+    }
+
+    @Test
+    public void invalidUrlShowsMessage() {
+        final IOException invalid = Assertions.assertThrows(IOException.class,
+                () -> new OverpassSearch("https://overpass example", HttpClient.newHttpClient()).search(QUERY));
+        Assertions.assertTrue(invalid.getMessage().contains("not a valid URL"), invalid.getMessage());
     }
 }

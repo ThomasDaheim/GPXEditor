@@ -450,23 +450,26 @@ public class PreferenceEditor extends AbstractStage {
 
         rowNum++;
         // select search radius
+        // TFE, 20261214: labels say which menu item uses them - "Search URL" and "Overpass URL" told the user nothing
+        // (manual check of plan 3d); the keys stay
         addPrefInput(
-                "Search radius (m):", searchText, 
-                "Radius in meter for searching on map", 
+                "'Search...' radius (m):", searchText,
+                "Radius in meter around the clicked point for 'Search...' in the context menu of the map",
                 0, rowNum);
-        
-        rowNum++;
-        // search URL
-        addPrefInput(
-                "Search URL:", searchUrlText, 
-                "Search URL using '%s' for String.format()",
-                0, rowNum, 3, 1);
 
         rowNum++;
         // TFE, 20261210: Overpass instance for "Search..." in the context menu of the map (plan 3d)
         addPrefInput(
-                "Overpass URL:", overpassUrlText,
-                "Overpass interpreter for 'Search...' in the context menu of the map",
+                "'Search...' server (Overpass):", overpassUrlText,
+                "Overpass server that finds hotels, restaurants, ... for 'Search...' in the context menu of the map - empty: "
+                + GPXEditorPreferences.OVERPASS_URL.getDefaultValue(),
+                0, rowNum, 3, 1);
+
+        rowNum++;
+        // search URL
+        addPrefInput(
+                "'Show coordinate' web search:", searchUrlText,
+                "Web page that 'Show coordinate' in the context menu of the map opens in the browser - '%s' is replaced by the coordinate or the name of the waypoint",
                 0, rowNum, 3, 1);
 
         rowNum++;

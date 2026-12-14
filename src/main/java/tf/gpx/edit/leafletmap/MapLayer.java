@@ -135,7 +135,10 @@ public class MapLayer {
     private TileLayerClass myTileLayerClass;
     // TFE, 20261205: group in the layer control, empty for none (plan 3c)
     private String myGroup = "";
-    
+    // TFE, 20261214: opacity from the catalog of GeoHelper (hill shading 0.5), opaque for own layers - not in the
+    // preferences, not editable (manual check of plan 3d)
+    private double myOpacity = 1.0;
+
     private boolean additional;
     
     // TFE, 20261202: a standard layer from the catalog of GeoHelper (plan 3a) - its key is its name
@@ -153,6 +156,7 @@ public class MapLayer {
         myZIndex = geoLayer.zIndex();
         myTileLayerClass = TileLayerClass.valueOf(geoLayer.tileLayerClass().name());
         myGroup = geoLayer.group();
+        myOpacity = geoLayer.opacity();
 
         additional = false;
     }
@@ -377,7 +381,8 @@ public class MapLayer {
                 tf.geo.map.MapLayer.TileLayerClass.valueOf(myTileLayerClass.name()),
                 LayerType.BASELAYER.equals(myLayerType) ? tf.geo.map.MapLayer.LayerType.BASE : tf.geo.map.MapLayer.LayerType.OVERLAY,
                 myZIndex,
-                myGroup);
+                myGroup,
+                myOpacity);
     }
 
     // and here are all our know layers...
