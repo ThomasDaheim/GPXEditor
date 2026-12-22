@@ -189,10 +189,37 @@ public class TestOverpassSearch {
     }
 
     @Test
+    public void brokenOffAnswerReadable() throws IOException {
+        // manual check of plan 3d: "chunked transfer encoding, state: READING_LENGTH"
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/interpreter", exchange -> {
+            // announces more than it sends
+            exchange.sendResponseHeaders(200, 1000);
+            exchange.getResponseBody().write("{\"elements\": [".getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            exchange.close();
+        });
+        server.start();
+        final String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/api/interpreter";
+        final IOException broken = Assertions.assertThrows(IOException.class,
+                () -> new OverpassSearch(url, HttpClient.newHttpClient()).search(QUERY));
+        Assertions.assertEquals("Overpass server 127.0.0.1 broke off its answer", broken.getMessage());
+
+        // asked twice, the same message only once
+        final IOException twice = Assertions.assertThrows(IOException.class,
+                () -> OverpassSearch.searchFirst(List.of(url, url), HttpClient.newHttpClient(), Duration.ofSeconds(5), QUERY));
+        Assertions.assertEquals(2, twice.getMessage().split("broke off its answer", -1).length, twice.getMessage());
+    }
+
+    @Test
     public void regionalServerOnlyInItsRegion() {
         // it has no data elsewhere: the user would see "nothing found" instead of the results of another server
         final String europe = "https://ovp.dresel.systems/api/interpreter";
-        Assertions.assertEquals(europe, OverpassSearch.publicServers(47.71, 11.75).get(0));
+        final List<String> servers = OverpassSearch.publicServers(47.71, 11.75);
+        Assertions.assertEquals(europe, servers.get(0));
+        // 22.12.2026: broke off for some seconds and answered again - asked a second time after the others
+        Assertions.assertEquals(europe, servers.get(servers.size() - 1));
+        Assertions.assertTrue(servers.size() > 2, servers.toString());
         Assertions.assertFalse(OverpassSearch.publicServers(40.71, -74.0).contains(europe));
         Assertions.assertFalse(OverpassSearch.publicServers(36.8, 10.18).contains(europe));
         Assertions.assertFalse(OverpassSearch.publicServers(40.71, -74.0).isEmpty());

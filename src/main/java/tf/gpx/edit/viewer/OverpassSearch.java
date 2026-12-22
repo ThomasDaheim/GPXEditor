@@ -50,6 +50,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.net.ssl.SSLException;
 
 /**
  * Search for points of interest with an Overpass instance (plan 3d): the query as form, an own user agent (overpass-api.de
@@ -68,7 +69,6 @@ public final class OverpassSearch {
     // Data of Europe only: no results elsewhere, so only asked for points in Europe
     private static final String SERVER_EUROPE = "https://ovp.dresel.systems/api/interpreter";
     private static final List<String> SERVERS_WORLD = List.of(
-            "https://lz4.overpass-api.de/api/interpreter",
             "https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter");
     // default stored by the first builds of plan 3d, dead - not a choice of the user
@@ -85,7 +85,7 @@ public final class OverpassSearch {
     private final Duration timeout;
 
     /**
-     * @param endpoint URL of the interpreter, e.g. "https://lz4.overpass-api.de/api/interpreter" - checked by
+     * @param endpoint URL of the interpreter, e.g. "https://overpass-api.de/api/interpreter" - checked by
      *        search(), an invalid one gives its message there
      * @param client client for the requests
      */
@@ -116,7 +116,11 @@ public final class OverpassSearch {
     static List<String> publicServers(final double latitude, final double longitude) {
         // a box surely inside the data of Europe - without its edges, they get the worldwide servers
         final boolean europe = latitude >= 37.5 && latitude <= 71.5 && longitude >= -10.0 && longitude <= 27.0;
-        return europe ? Stream.concat(Stream.of(SERVER_EUROPE), SERVERS_WORLD.stream()).toList() : SERVERS_WORLD;
+        if (!europe) {
+            return SERVERS_WORLD;
+        }
+        // it breaks off for some seconds now and then: once more after the others
+        return Stream.of(List.of(SERVER_EUROPE), SERVERS_WORLD, List.of(SERVER_EUROPE)).flatMap(List::stream).toList();
     }
 
     /**
@@ -155,7 +159,7 @@ public final class OverpassSearch {
             }
         }
         throw new IOException(failed.getMessage() + ":\n" + Arrays.stream(failed.getSuppressed())
-                .map(ex -> "- " + ex.getMessage()).collect(Collectors.joining("\n")), failed);
+                .map(ex -> "- " + ex.getMessage()).distinct().collect(Collectors.joining("\n")), failed);
     }
 
     /**
@@ -190,9 +194,12 @@ public final class OverpassSearch {
             throw new IOException("Overpass server " + uri.getHost() + " can't be reached", ex);
         } catch (HttpTimeoutException ex) {
             throw new IOException("Overpass server " + uri.getHost() + " didn't answer within " + timeout.toSeconds() + " s", ex);
+        } catch (SSLException ex) {
+            // e.g. an expired certificate
+            throw new IOException("Overpass server " + uri.getHost() + " has no secure connection: " + ex.getMessage(), ex);
         } catch (IOException ex) {
-            throw new IOException("Overpass server " + uri.getHost() + ": "
-                    + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()), ex);
+            // Java's message is for developers, e.g. "chunked transfer encoding, state: READING_LENGTH" - kept as cause
+            throw new IOException("Overpass server " + uri.getHost() + " broke off its answer", ex);
         }
         final String answer = response.body() == null ? "" : response.body();
         if (OVERLOADED.contains(response.statusCode())) {
