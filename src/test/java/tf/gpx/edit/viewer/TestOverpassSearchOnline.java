@@ -30,19 +30,18 @@ import java.net.http.HttpClient;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import tf.gpx.edit.helper.GPXEditorPreferences;
 
 /**
- * The Overpass instance GPXEditor uses by default answers (plan 3d) - needs the network.
+ * One of the public Overpass servers answers (plan 3d) - needs the network.
  *
  * @author thomas
  */
 @Tag("Online")
 public class TestOverpassSearchOnline {
     @Test
-    public void defaultInstanceAnswers() throws IOException {
-        final String json = new OverpassSearch(GPXEditorPreferences.OVERPASS_URL.getDefaultValue(), HttpClient.newHttpClient())
-                .search("[out:json][timeout:25];node(around:500.0,47.26,11.39)[amenity=cafe];out;");
+    public void publicServerAnswers() throws IOException {
+        final String json = OverpassSearch.search("", HttpClient.newHttpClient(),
+                "[out:json][timeout:25];node(around:500.0,47.26,11.39)[amenity=cafe];out;", 47.26, 11.39);
         Assertions.assertTrue(json.contains("\"elements\""), json);
     }
 }

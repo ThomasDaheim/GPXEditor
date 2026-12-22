@@ -35,14 +35,21 @@ import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Search for points of interest with an Overpass instance (plan 3d): the query as form, an own user agent (overpass-api.de
@@ -54,17 +61,31 @@ public final class OverpassSearch {
     /** User agent of the requests - Overpass instances want to know who asks. */
     static final String USER_AGENT = "GPXEditor (+https://github.com/ThomasDaheim/GPXEditor)";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    // with other servers left to ask, a hanging one is given up earlier
+    private static final Duration TIMEOUT_NEXT = Duration.ofSeconds(10);
+    // Public servers, asked one after the other as long as the user has not set an own one - each of them fails now and then:
+    // on 22.12.2026 overpass.openstreetmap.fr was dead and overpass-api.de overloaded.
+    // Data of Europe only: no results elsewhere, so only asked for points in Europe
+    private static final String SERVER_EUROPE = "https://ovp.dresel.systems/api/interpreter";
+    private static final List<String> SERVERS_WORLD = List.of(
+            "https://lz4.overpass-api.de/api/interpreter",
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter");
+    // default stored by the first builds of plan 3d, dead - not a choice of the user
+    private static final String RETIRED_SERVER = "https://overpass.openstreetmap.fr/api/interpreter";
     private static final ObjectMapper JSON = new ObjectMapper();
     // error of an HTML answer, e.g. of an instance without database
     private static final Pattern HTML_ERROR = Pattern.compile("Error</strong>:\\s*([^<]*)");
     private static final int MAX_MESSAGE = 200;
+    // too many requests, bad gateway, unavailable, gateway timeout - the servers send a long text for developers with them
+    private static final Set<Integer> OVERLOADED = Set.of(429, 502, 503, 504);
 
     private final String endpoint;
     private final HttpClient client;
     private final Duration timeout;
 
     /**
-     * @param endpoint URL of the interpreter, e.g. "https://overpass.openstreetmap.fr/api/interpreter" - checked by
+     * @param endpoint URL of the interpreter, e.g. "https://lz4.overpass-api.de/api/interpreter" - checked by
      *        search(), an invalid one gives its message there
      * @param client client for the requests
      */
@@ -77,6 +98,64 @@ public final class OverpassSearch {
         this.endpoint = Objects.requireNonNull(endpoint).trim();
         this.client = Objects.requireNonNull(client);
         this.timeout = Objects.requireNonNull(timeout);
+    }
+
+    /**
+     * @param preference server as stored in the preferences, may be {@code null}
+     * @return the server the user has set, empty if GPXEditor is to choose one
+     */
+    public static Optional<String> ownServer(final String preference) {
+        return Optional.ofNullable(preference).map(String::trim).filter(url -> !url.isEmpty() && !RETIRED_SERVER.equals(url));
+    }
+
+    /**
+     * @param latitude latitude of the point to search at
+     * @param longitude longitude of the point to search at
+     * @return the public servers with data for this point, in the order to ask them
+     */
+    static List<String> publicServers(final double latitude, final double longitude) {
+        // a box surely inside the data of Europe - without its edges, they get the worldwide servers
+        final boolean europe = latitude >= 37.5 && latitude <= 71.5 && longitude >= -10.0 && longitude <= 27.0;
+        return europe ? Stream.concat(Stream.of(SERVER_EUROPE), SERVERS_WORLD.stream()).toList() : SERVERS_WORLD;
+    }
+
+    /**
+     * Asks the server the user has set - only this one, it may be chosen on purpose. Without one the public servers are
+     * asked one after the other until one answers.
+     *
+     * @param preference server as stored in the preferences, may be {@code null}
+     * @param client client for the requests
+     * @param overpassQuery query in Overpass QL
+     * @param latitude latitude of the point to search at, chooses the public servers
+     * @param longitude longitude of the point to search at, chooses the public servers
+     * @return the answer of the first server that has one (JSON)
+     * @throws IOException if no server has an answer - the message tells the user what happened with each of them
+     */
+    public static String search(final String preference, final HttpClient client, final String overpassQuery,
+            final double latitude, final double longitude) throws IOException {
+        final Optional<String> ownServer = ownServer(preference);
+        if (ownServer.isPresent()) {
+            return new OverpassSearch(ownServer.get(), client).search(overpassQuery);
+        }
+        return searchFirst(publicServers(latitude, longitude), client, TIMEOUT_NEXT, overpassQuery);
+    }
+
+    // the answer of the first server that has one
+    static String searchFirst(final List<String> servers, final HttpClient client, final Duration timeout,
+            final String overpassQuery) throws IOException {
+        final IOException failed = new IOException("No Overpass server has an answer");
+        for (String server : servers) {
+            try {
+                return new OverpassSearch(server, client, timeout).search(overpassQuery);
+            } catch (IOException ex) {
+                failed.addSuppressed(ex);
+                if (Thread.currentThread().isInterrupted()) {
+                    break;
+                }
+            }
+        }
+        throw new IOException(failed.getMessage() + ":\n" + Arrays.stream(failed.getSuppressed())
+                .map(ex -> "- " + ex.getMessage()).collect(Collectors.joining("\n")), failed);
     }
 
     /**
@@ -106,18 +185,21 @@ public final class OverpassSearch {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException("Overpass search interrupted", ex);
-        } catch (HttpTimeoutException ex) {
-            throw new IOException("Overpass server " + uri.getHost() + " didn't answer within " + timeout.toSeconds() + " s", ex);
-        } catch (ConnectException | UnknownHostException ex) {
+        } catch (HttpConnectTimeoutException | ConnectException | UnknownHostException ex) {
             // Java's ConnectException has no message - "null" told the user nothing (manual check of plan 3d)
             throw new IOException("Overpass server " + uri.getHost() + " can't be reached", ex);
+        } catch (HttpTimeoutException ex) {
+            throw new IOException("Overpass server " + uri.getHost() + " didn't answer within " + timeout.toSeconds() + " s", ex);
         } catch (IOException ex) {
             throw new IOException("Overpass server " + uri.getHost() + ": "
                     + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()), ex);
         }
         final String answer = response.body() == null ? "" : response.body();
+        if (OVERLOADED.contains(response.statusCode())) {
+            throw new IOException("Overpass server " + uri.getHost() + " is overloaded (HTTP " + response.statusCode() + ")");
+        }
         if (response.statusCode() != 200) {
-            throw new IOException("Overpass answered HTTP " + response.statusCode() + ": " + shorten(text(answer)));
+            throw new IOException("Overpass server " + uri.getHost() + " answered HTTP " + response.statusCode() + ": " + shorten(text(answer)));
         }
         final JsonNode json;
         try {
@@ -125,15 +207,15 @@ public final class OverpassSearch {
         } catch (JsonProcessingException ex) {
             // e.g. an instance without database or a proxy page - both come with 200
             final Matcher htmlError = HTML_ERROR.matcher(answer);
-            throw new IOException("Overpass error: " + shorten(htmlError.find() ? htmlError.group(1) : text(answer)), ex);
+            throw new IOException("Overpass server " + uri.getHost() + ": " + shorten(htmlError.find() ? htmlError.group(1) : text(answer)), ex);
         }
         if (json == null || !json.isObject()) {
-            throw new IOException("Overpass error: no JSON object - " + shorten(text(answer)));
+            throw new IOException("Overpass server " + uri.getHost() + ": no JSON object - " + shorten(text(answer)));
         }
         // only the remark of the answer itself, "remark" is an OSM key in the elements as well
         final String remark = json.path("remark").asText("");
         if (remark.contains("error")) {
-            throw new IOException("Overpass error: " + shorten(remark));
+            throw new IOException("Overpass server " + uri.getHost() + ": " + shorten(remark));
         }
         return answer;
     }

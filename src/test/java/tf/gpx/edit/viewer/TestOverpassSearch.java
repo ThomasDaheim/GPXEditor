@@ -33,6 +33,9 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -153,6 +156,59 @@ public class TestOverpassSearch {
                 HttpClient.newHttpClient(), Duration.ofMillis(200));
         final IOException slow = Assertions.assertThrows(IOException.class, () -> search.search(QUERY));
         Assertions.assertTrue(slow.getMessage().contains("didn't answer within"), slow.getMessage());
+    }
+
+    @Test
+    public void nextServerAskedAfterFailures() throws IOException {
+        // 22.12.2026: the only server didn't answer - the public ones fail often, but rarely all at once
+        final String json = "{\"elements\": []}";
+        final AtomicInteger asked = new AtomicInteger();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/bad", exchange -> {
+            asked.incrementAndGet();
+            exchange.sendResponseHeaders(502, -1);
+            exchange.close();
+        });
+        server.createContext("/good", exchange -> {
+            asked.incrementAndGet();
+            exchange.sendResponseHeaders(200, json.length());
+            exchange.getResponseBody().write(json.getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        server.start();
+        final String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        final HttpClient client = HttpClient.newHttpClient();
+        final Duration timeout = Duration.ofSeconds(5);
+        Assertions.assertEquals(json, OverpassSearch.searchFirst(List.of(base + "/bad", base + "/good", base + "/bad"), client, timeout, QUERY));
+        Assertions.assertEquals(2, asked.get());
+
+        // all fail: the message names each of them
+        final IOException none = Assertions.assertThrows(IOException.class,
+                () -> OverpassSearch.searchFirst(List.of(base + "/bad", "https://overpass example"), client, timeout, QUERY));
+        Assertions.assertTrue(none.getMessage().contains("HTTP 502") && none.getMessage().contains("not a valid URL"), none.getMessage());
+    }
+
+    @Test
+    public void regionalServerOnlyInItsRegion() {
+        // it has no data elsewhere: the user would see "nothing found" instead of the results of another server
+        final String europe = "https://ovp.dresel.systems/api/interpreter";
+        Assertions.assertEquals(europe, OverpassSearch.publicServers(47.71, 11.75).get(0));
+        Assertions.assertFalse(OverpassSearch.publicServers(40.71, -74.0).contains(europe));
+        Assertions.assertFalse(OverpassSearch.publicServers(36.8, 10.18).contains(europe));
+        Assertions.assertFalse(OverpassSearch.publicServers(40.71, -74.0).isEmpty());
+    }
+
+    @Test
+    public void ownServerOnlyIfSetByUser() {
+        Assertions.assertEquals(Optional.empty(), OverpassSearch.ownServer(null));
+        Assertions.assertEquals(Optional.empty(), OverpassSearch.ownServer(" "));
+        // the first default of plan 3d, stored with the preferences - dead
+        Assertions.assertEquals(Optional.empty(), OverpassSearch.ownServer("https://overpass.openstreetmap.fr/api/interpreter"));
+        Assertions.assertEquals(Optional.of("https://overpass.open"), OverpassSearch.ownServer(" https://overpass.open "));
+        // asked alone, its message reaches the user
+        final IOException own = Assertions.assertThrows(IOException.class,
+                () -> OverpassSearch.search("https://overpass example", HttpClient.newHttpClient(), QUERY, 47.26, 11.39));
+        Assertions.assertTrue(own.getMessage().contains("not a valid URL"), own.getMessage());
     }
 
     @Test

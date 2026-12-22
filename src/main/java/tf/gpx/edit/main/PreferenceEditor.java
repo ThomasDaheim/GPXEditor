@@ -85,6 +85,7 @@ import tf.gpx.edit.image.ImageProvider;
 import tf.gpx.edit.leafletmap.MapLayerTable;
 import tf.gpx.edit.leafletmap.MapLayerUsage;
 import tf.gpx.edit.viewer.HeatMapPane;
+import tf.gpx.edit.viewer.OverpassSearch;
 import tf.gpx.edit.viewer.TrackMap;
 import tf.helper.javafx.AbstractStage;
 import tf.helper.javafx.EnumHelper;
@@ -461,8 +462,7 @@ public class PreferenceEditor extends AbstractStage {
         // TFE, 20261210: Overpass instance for "Search..." in the context menu of the map (plan 3d)
         addPrefInput(
                 "'Search...' server (Overpass):", overpassUrlText,
-                "Overpass server that finds hotels, restaurants, ... for 'Search...' in the context menu of the map - empty: "
-                + GPXEditorPreferences.OVERPASS_URL.getDefaultValue(),
+                "Overpass server that finds hotels, restaurants, ... for 'Search...' in the context menu of the map - empty: GPXEditor asks several public servers one after the other",
                 0, rowNum, 3, 1);
 
         rowNum++;
@@ -983,7 +983,7 @@ public class PreferenceEditor extends AbstractStage {
         trackSymbolChkBox.setSelected(GPXEditorPreferences.SHOW_TRACK_SYMBOLS.getAsType());
         searchText.setText(GPXEditorPreferences.SEARCH_RADIUS.getAsString());
         searchUrlText.setText(GPXEditorPreferences.SEARCH_URL.getAsType());
-        overpassUrlText.setText(GPXEditorPreferences.OVERPASS_URL.getAsType());
+        overpassUrlText.setText(OverpassSearch.ownServer(GPXEditorPreferences.OVERPASS_URL.getAsType()).orElse(""));
         imageChkBox.setSelected(GPXEditorPreferences.SHOW_IMAGES_ON_MAP.getAsType());
         imagePathText.setText(GPXEditorPreferences.IMAGE_INFO_PATH.getAsType());
         defaultImagePathText.setText(GPXEditorPreferences.DEFAULT_IMAGE_PATH.getAsType());
@@ -1031,9 +1031,8 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.SHOW_TRACK_SYMBOLS.put(trackSymbolChkBox.isSelected());
         GPXEditorPreferences.SEARCH_RADIUS.put(Math.max(Integer.valueOf("0"+searchText.getText().trim()), 0));
         GPXEditorPreferences.SEARCH_URL.put(searchUrlText.getText().trim());
-        // empty: back to the default instance
-        final String overpassUrl = overpassUrlText.getText().trim();
-        GPXEditorPreferences.OVERPASS_URL.put(overpassUrl.isEmpty() ? GPXEditorPreferences.OVERPASS_URL.getDefaultValue() : overpassUrl);
+        // empty: GPXEditor chooses a public server
+        GPXEditorPreferences.OVERPASS_URL.put(overpassUrlText.getText().trim());
         
         final WaypointSmoothing.SmoothingAlgorithm smoothingAlgo = EnumHelper.getInstance().selectedEnumChoiceBox(WaypointSmoothing.SmoothingAlgorithm.class, smoothingAlgoChoiceBox);
         GPXEditorPreferences.SMOOTHING_ALGORITHM.put(smoothingAlgo.name());

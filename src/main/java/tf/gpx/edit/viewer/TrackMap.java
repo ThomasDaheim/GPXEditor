@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1054,11 +1055,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 GPXEditorPreferences.SEARCH_RADIUS.getAsString() + ".0," +
                 latlong.getLatitude() + "," + latlong.getLongitude() + ")" +
                 searchItem.getSearchString() + ";out;";
-        final String endpoint = GPXEditorPreferences.OVERPASS_URL.getAsString();
+        final String server = GPXEditorPreferences.OVERPASS_URL.getAsString();
 
         CompletableFuture.supplyAsync(() -> {
             try {
-                return new OverpassSearch(endpoint, HttpClient.newHttpClient()).search(query);
+                // a server that can't be reached must not hold up the next one
+                final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+                return OverpassSearch.search(server, client, query, latlong.getLatitude(), latlong.getLongitude());
             } catch (IOException ex) {
                 throw new CompletionException(ex);
             }
@@ -1075,7 +1078,9 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 }
                 final String message = cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
                 ShowAlerts.getInstance().showAlert(Alert.AlertType.ERROR, "Search", "Overpass search failed",
-                        message + "\n\nCheck \"'Search...' server (Overpass)\" in the preferences - currently: " + endpoint,
+                        message + "\n\n" + OverpassSearch.ownServer(server)
+                                .map(own -> "Check \"'Search...' server (Overpass)\" in the preferences - currently: " + own)
+                                .orElse("Please try again later - or set another one as \"'Search...' server (Overpass)\" in the preferences."),
                         new ButtonType("OK", ButtonBar.ButtonData.OK_DONE));
             }
         }));

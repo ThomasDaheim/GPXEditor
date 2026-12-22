@@ -223,4 +223,4 @@ Alternativen (je Kachel geprüft): **Hill Shading** – Waymarked Trails `https:
   3. Gruppen auf-/zuklappen, GPXEditor beenden und neu starten: Baum wie verlassen. Dasselbe nach Preferences → Import.
   4. Rechtsklick auf die Karte → eine Suche (z. B. Cafés): Ergebnisse erscheinen; Overpass-URL in den Preferences auf eine ungültige Adresse stellen → verständliche Meldung; zurückstellen.
   5. Alte GPXEditor-Version parallel starten und beenden, dann die neue: alle eigenen Layer und Keys sind noch da.
-  6. GeoTagger: CyclOSM in „Sport“, Hill Shading transparent, Baum-Zustand nach Neustart erhalten.
+  6. GeoTagger: CyclOSM in „Sport“, Baum-Zustand nach Neustart erhalten.
