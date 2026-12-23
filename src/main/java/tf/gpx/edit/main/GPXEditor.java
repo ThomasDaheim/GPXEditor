@@ -470,7 +470,8 @@ public class GPXEditor implements Initializable {
                     borderPane.getScene().getWindow(), 
                     helpMenu, 
                     "GPXEditor", 
-                    "v6.0", 
+                    // only without jar (IDE, gradlew run) - otherwise the version of build.gradle from the manifest
+                    "development", 
                     "https://github.com/ThomasDaheim/GPXEditor");
         });
         

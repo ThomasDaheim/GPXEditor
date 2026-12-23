@@ -239,16 +239,8 @@ public class LineStyle {
                 // TFE, 20221002: for locus the unit might be PIXEL already
                 // TFE, 20250104: we now have our own extension that might define the unit. So we need to check both... But ours takes precedence!
                 // TFE, 20260119: we don't do things this way
-                if (myWidthUnit == null) {
-                    final String extUnit = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.lsUnits);
-                    myWidthUnit = EnumUtils.getEnum(
-                            WidthUnit.class, 
-                            extUnit, 
-                            // default is pixel - even so documentation says differently
-                            WidthUnit.PIXELS);
-                }
                 // convert only if something to do
-                if (!WidthUnit.PIXELS.equals(myWidthUnit)) {
+                if (!WidthUnit.PIXELS.equals(getWidthUnit())) {
                     myWidth = Optional.of(UnitConverter.getInstance().millimeterToPixel(Double.parseDouble(nodeValue)));
                 } else {
                     myWidth = Optional.of(Double.valueOf(nodeValue));
@@ -257,6 +249,19 @@ public class LineStyle {
 
         }
         return myWidth.get();
+    }
+    
+    // unit of the width in the extension
+    private WidthUnit getWidthUnit() {
+        if (myWidthUnit == null) {
+            final String extUnit = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.lsUnits);
+            myWidthUnit = EnumUtils.getEnum(
+                    WidthUnit.class, 
+                    extUnit, 
+                    // default is pixel - even so documentation says differently
+                    WidthUnit.PIXELS);
+        }
+        return myWidthUnit;
     }
     
     public Double getDefaultWidth() {
@@ -346,21 +351,10 @@ public class LineStyle {
         myWidth = Optional.of(width);
         
         if (myExtension != null) {
-            // TFE, 20250502: not yet working
-            // TFE, 20250104: no longer true! We know also store in pixel together with our own ne extension :-)
-            // we work in pixel, gpx_style in millimeter
-            KnownExtensionAttributes.setValueForAttribute(
-                    myExtension, 
-                    KnownExtensionAttributes.KnownAttribute.width, 
-                    Double.toString(
-                            Precision.round(UnitConverter.getInstance().pixelToMillimeter(myWidth.get()), 2)
-                            )
-                    );
-            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.width, Double.toString(myWidth.get()));
-
-            // TFE, 20250502: not yet working
-//            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.geUnits, WidthUnit.PIXELS.toString());
-//            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.geWidth, Double.toString(myWidth.get()));
+            // TFE, 20261223: we work in pixel, the file might be in millimeter - write it as getWidth() reads it
+            final double fileWidth = WidthUnit.PIXELS.equals(getWidthUnit()) ? width
+                    : Precision.round(UnitConverter.getInstance().pixelToMillimeter(width), 4);
+            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.width, Double.toString(fileWidth));
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();

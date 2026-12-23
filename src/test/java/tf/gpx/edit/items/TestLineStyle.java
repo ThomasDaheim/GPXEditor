@@ -26,9 +26,14 @@
 package tf.gpx.edit.items;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import me.himanshusoni.gpxparser.modal.Extension;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.LineStyle;
@@ -38,6 +43,27 @@ import tf.gpx.edit.extension.LineStyle;
  * @author thomas
  */
 public class TestLineStyle {
+    @TempDir
+    Path folder;
+
+    // finding of plan 4: the width was always written in pixels, but read in the unit of the file
+    @Test
+    public void widthSurvivesSaveInUnitOfFile() throws IOException {
+        final String content = Files.readString(Path.of("src/test/resources/testxmnls.gpx"));
+        for (String unit : List.of("PIXELS", "MILLIMETERS")) {
+            final Path gpx = folder.resolve(unit + ".gpx");
+            Files.writeString(gpx, content.replace("<locus:lsUnits>PIXELS<", "<locus:lsUnits>" + unit + "<"));
+            final GPXFile gpxfile = new GPXFile(gpx.toFile());
+            gpxfile.getGPXTracks().get(0).getLineStyle().setWidth(5.0);
+            Assertions.assertTrue(gpxfile.writeToFile(gpx.toFile()));
+
+            final GPXTrack saved = new GPXFile(gpx.toFile()).getGPXTracks().get(0);
+            Assertions.assertEquals(5.0, saved.getLineStyle().getWidth(), 0.01, unit);
+            if ("PIXELS".equals(unit)) {
+                Assertions.assertEquals("5.0", KnownExtensionAttributes.getValueForAttribute(saved.getExtension(), KnownExtensionAttributes.KnownAttribute.width));
+            }
+        }
+    }
     @Test
     public void testDEFAULT_LINESTYLE() {
           testIsDefaultExceptColor(LineStyle.DEFAULT_LINESTYLE, LineStyle.DEFAULT_COLOR);

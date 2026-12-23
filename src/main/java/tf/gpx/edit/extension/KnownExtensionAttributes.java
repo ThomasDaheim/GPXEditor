@@ -262,7 +262,7 @@ public class KnownExtensionAttributes {
         // TFE, 20211119: extensions can have their own extensions...
         if (attr.getParentExtension() != null) {
             // TODO: check if extension is of same type as parentExtension
-            if (extensionHolder.getExtension() != null) {
+            if (extensionHolder != null && extensionHolder.getExtension() != null) {
                 // get the extension of the extension
                 extensionHolder = (DefaultExtensionHolder) extensionHolder.getExtension().getExtensionData(DefaultExtensionParser.getInstance().getId());
             } else {
