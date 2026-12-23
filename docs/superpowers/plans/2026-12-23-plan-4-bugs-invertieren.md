@@ -185,7 +185,7 @@ Ausgangsdaten der Tests, Track mit zwei Segmenten:
   9. Javadoc-, Zeilenende- und Import-Stil (`SRTMDataOptions` u. a.)
   10. der 3D-Viewer nimmt den Ordner der ersten Datei
 - [x] **Step 2:** voller Lauf `gradlew build uiTest -PofflineCheck` parallel zum Review (frischer Reviewer), Fixes, voller Lauf, `uiTestScreen`, `installDist`. Commit „Spec: plan 4 implemented“.
-- [ ] **Step 3: Manuelle Prüfung (Nutzer):**
+- [x] **Step 3: Manuelle Prüfung (Nutzer):**
   1. Preferences: Stationary radius 50, Nachbarn 30, Dauer 15 eintragen; Smoothing kurz auf SavitzkyGolay, 8 eintragen, „Save“; danach wieder öffnen, auf Hampel stellen, „Save“. Beim dritten Öffnen stehen alle Werte noch so da.
   2. „Find Stationaries“ auf einem Track mit einer langen Pause: die Pause wird gefunden.
   3. Track mit Zeiten invertieren: Zeiten steigen, Dauer wie vorher; Geschwindigkeitsprofil gespiegelt, Playback läuft vom neuen Start. Undo: alles wie vorher.
