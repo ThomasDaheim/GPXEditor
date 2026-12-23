@@ -72,7 +72,7 @@
 **Interfaces:**
 - Produces: `void initPreferences()` und `void savePreferences()` paketsichtbar (bisher `private`), nur für den Test.
 
-- [ ] **Step 1: Failing test** `saveWithoutChangesKeepsAllNumbers`, auf dem FX-Thread, einmal je `SmoothingAlgorithm`: diese Werte setzen, `initPreferences()`, `savePreferences()`, dann jeden Wert einzeln mit `assertEquals` und dem Präferenznamen als Meldung prüfen (`assertAll`):
+- [x] **Step 1: Failing test** `saveWithoutChangesKeepsAllNumbers`, auf dem FX-Thread, einmal je `SmoothingAlgorithm`: diese Werte setzen, `initPreferences()`, `savePreferences()`, dann jeden Wert einzeln mit `assertEquals` und dem Präferenznamen als Meldung prüfen (`assertAll`):
 
 ```java
 Map.ofEntries(
@@ -85,10 +85,10 @@ Map.ofEntries(
     entry(WAYPOINT_LABEL_ANGLE, 45), entry(WAYPOINT_THRESHOLD, 17))
 ```
 
-- [ ] **Step 2:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.PreferenceEditorUiTest' -PofflineCheck` → FAIL mit genau vier Werten: `CLUSTER_RADIUS` 0.0, `CLUSTER_COUNT` 16, `CLUSTER_DURATION` 31, `SAVITZKYGOLAY_ORDER` 4 (nur bei Hampel). Fällt ein weiterer Wert auf, ist er ein neuer Fund: beheben und im Ledger festhalten.
-- [ ] **Step 3:** umsetzen: `radiusText` als Dezimalfeld (`initNumberField(…, true)`), `CLUSTER_COUNT` aus `neighbourText` und `CLUSTER_DURATION` aus `durationText`, `break` nach dem Hampel-Zweig.
-- [ ] **Step 4:** Aufruf aus Step 2 → grün.
-- [ ] **Step 5: Commit** „Preferences: stationary radius, count and duration and Savitzky-Golay order are saved as shown“.
+- [x] **Step 2:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.PreferenceEditorUiTest' -PofflineCheck` → FAIL mit genau vier Werten: `CLUSTER_RADIUS` 0.0, `CLUSTER_COUNT` 16, `CLUSTER_DURATION` 31, `SAVITZKYGOLAY_ORDER` 4 (nur bei Hampel). Fällt ein weiterer Wert auf, ist er ein neuer Fund: beheben und im Ledger festhalten.
+- [x] **Step 3:** umsetzen: `radiusText` als Dezimalfeld (`initNumberField(…, true)`), `CLUSTER_COUNT` aus `neighbourText` und `CLUSTER_DURATION` aus `durationText`, `break` nach dem Hampel-Zweig.
+- [x] **Step 4:** Aufruf aus Step 2 → grün.
+- [x] **Step 5: Commit** „Preferences: stationary radius, count and duration and Savitzky-Golay order are saved as shown“.
 
 ### Task 2: Abgeleitete Werte stimmen nach jeder Änderung
 
@@ -99,14 +99,14 @@ Map.ofEntries(
 **Interfaces:**
 - Produces: `GPXWaypoint.setDate(Date)` setzt die abgeleiteten Werte des Punkts, seines Nachfolgers und des Segments zurück (Task 3 und 4 verlassen sich darauf).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `speedAndTimesFollowDate`: Segment 10:00, 10:10, 10:20; alle Werte einmal lesen, dann Punkt 2 auf 10:05 → `getSpeed()` von Punkt 2 doppelt so groß wie vorher, von Punkt 3 zwei Drittel; Punkt 1 auf 09:50 → `getStartTime()` des Segments 09:50.
   - `routeDescentCountsFirstStep`: Route mit Höhen 300, 200, 150 → Abstieg 150, Aufstieg 0; nach `invert()` Aufstieg 150, Abstieg 0.
   - `maxElevationFollowsRemovedPoint`: Höhen 100, 300, 200, Maximum lesen, den Punkt mit 300 aus `getGPXWaypoints()` entfernen → 200; für Segment und Route.
-- [ ] **Step 2:** `gradlew build -PofflineCheck` → die drei Tests FAIL.
-- [ ] **Step 3:** umsetzen: `setDate` ruft `valuesChanged()`; `GPXTrackSegment.waypointValuesChanged()` setzt auch Start- und Endzeit zurück; `setGPXWaypoints` und `updateListValues` von Segment und Route rufen `waypointValuesChanged()` statt eigener Listen; Abstieg der Route ab `i > 0`.
-- [ ] **Step 4:** `gradlew build -PofflineCheck` → grün.
-- [ ] **Step 5: Commit** „Derived values follow a changed date and removed points, route descent counts the first step“.
+- [x] **Step 2:** `gradlew build -PofflineCheck` → die drei Tests FAIL.
+- [x] **Step 3:** umsetzen: `setDate` ruft `valuesChanged()`; `GPXTrackSegment.waypointValuesChanged()` setzt auch Start- und Endzeit zurück; `setGPXWaypoints` und `updateListValues` von Segment und Route rufen `waypointValuesChanged()` statt eigener Listen; Abstieg der Route ab `i > 0`.
+- [x] **Step 4:** `gradlew build -PofflineCheck` → grün.
+- [x] **Step 5: Commit** „Derived values follow a changed date and removed points, route descent counts the first step“.
 
 ### Task 3: Invertieren spiegelt die Zeiten (F7)
 
@@ -125,18 +125,18 @@ Ausgangsdaten der Tests, Track mit zwei Segmenten:
 | 1 | 46.50 @ 10:00, 46.51 @ 10:10, 46.52 @ 10:30 |
 | 2 | 46.53 @ 11:00, 46.54 @ 11:10 |
 
-- [ ] **Step 1: Failing tests** in `TestInvert`:
+- [x] **Step 1: Failing tests** in `TestInvert`:
   - `trackMirrorsOverWholeTrack`: danach 46.54 @ 10:00, 46.53 @ 10:10 | 46.52 @ 10:40, 46.51 @ 11:00, 46.50 @ 11:10; `getCumulativeDuration()` vorher und nachher 40 min, `getOverallDuration()` 70 min.
   - `segmentMirrorsOverItself`: nur Segment 1 invertiert → 46.52 @ 10:00, 46.51 @ 10:20, 46.50 @ 10:30; Segment 2 unverändert.
   - `invertTwiceRestoresEverything`: für Datei, Track, Segment und Route; auch mit ungeordneten Zeiten (10:00, 10:30, 10:10).
   - `fileMirrorsTracksTogetherAndKeepsWaypoints`: Track A 01.06. 10:00–11:00, Track B 02.06. 10:00–12:00, POI mit Zeit 01.06. 08:00 → Track B 01.06. 10:00–12:00, Track A 02.06. 11:00–12:00, Pause dazwischen wie vorher 23 h, POI-Zeit unverändert.
   - `routeMirrorsOverItself`: Datei mit dem Track oben und einer Route 12:00, 12:10, 12:30 → Route danach 12:00, 12:20, 12:30.
   - `pointsWithoutTimeStayWithout`: ein Segment ganz ohne Zeiten (nur Reihenfolge gedreht) und eines mit 10:00, –, 10:30 (danach 10:00, –, 10:30 in umgekehrter Punktfolge).
-- [ ] **Step 2:** `gradlew build -PofflineCheck` → alle FAIL bis auf den Teil ohne Zeiten.
-- [ ] **Step 3:** umsetzen. `invert()` spiegelt erst die Zeiten und ruft dann das bisherige Umdrehen auf, das als eigene private Methode rekursiv läuft – so wird nur einmal gespiegelt, am obersten Element. Eine Spanne bilden alle Trackpunkte des Elements zusammen (`getCombinedGPXWaypoints(GPXLineItemType.GPXTrack)`), dazu je eine die Punkte jeder Route aus `getGPXRoutes()`. Je Spanne: früheste und späteste Zeit, dann `setDate(new Date(min + max − t))` für jeden Punkt mit Zeit. Für `GPXWaypoint` passiert wie bisher nichts (dessen `getGPXRoutes()` liefert die Eltern-Route).
-- [ ] **Step 4: UI-Test** `undoRestoresTimes` in `InvertUiTest`: Datei laden, Track im Baum auswählen, `invertItems(null)` → Zeiten wie in `trackMirrorsOverWholeTrack`; `undoAction()` → Ausgangszeiten; `redoAction()` → wieder gespiegelt.
-- [ ] **Step 5:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.InvertUiTest' -PofflineCheck` → grün, auch der bestehende `TestLineItem.testInvert`.
-- [ ] **Step 6: Commit** „Invert mirrors the times: duration stays positive (F7)“.
+- [x] **Step 2:** `gradlew build -PofflineCheck` → alle FAIL bis auf den Teil ohne Zeiten.
+- [x] **Step 3:** umsetzen. `invert()` spiegelt erst die Zeiten und ruft dann das bisherige Umdrehen auf, das als eigene private Methode rekursiv läuft – so wird nur einmal gespiegelt, am obersten Element. Eine Spanne bilden alle Trackpunkte des Elements zusammen (`getCombinedGPXWaypoints(GPXLineItemType.GPXTrack)`), dazu je eine die Punkte jeder Route aus `getGPXRoutes()`. Je Spanne: früheste und späteste Zeit, dann `setDate(new Date(min + max − t))` für jeden Punkt mit Zeit. Für `GPXWaypoint` passiert wie bisher nichts (dessen `getGPXRoutes()` liefert die Eltern-Route).
+- [x] **Step 4: UI-Test** `undoRestoresTimes` in `InvertUiTest`: Datei laden, Track im Baum auswählen, `invertItems(null)` → Zeiten wie in `trackMirrorsOverWholeTrack`; `undoAction()` → Ausgangszeiten; `redoAction()` → wieder gespiegelt.
+- [x] **Step 5:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.InvertUiTest' -PofflineCheck` → grün, auch der bestehende `TestLineItem.testInvert`.
+- [x] **Step 6: Commit** „Invert mirrors the times: duration stays positive (F7)“.
 
 ### Task 4: „Edit waypoint(s)“ – Datum früher oder leer
 
@@ -148,16 +148,16 @@ Ausgangsdaten der Tests, Track mit zwei Segmenten:
 - Consumes: `setDate` aus Task 2.
 - Produces: `static void shiftDates(List<GPXWaypoint> waypoints, Date oldDate, Date newDate)` (paketsichtbar), ersetzt `setMultipleDateValues`; `oldDate` ist die bisherige Zeit des ersten Punkts, beide dürfen `null` sein.
 
-- [ ] **Step 1: Failing tests** in `TestShiftDates`, Punkte 10:00, 10:10, 10:30:
+- [x] **Step 1: Failing tests** in `TestShiftDates`, Punkte 10:00, 10:10, 10:30:
   - `earlierDateShiftsBack`: 10:00 → 09:00 ergibt 09:00, 09:10, 09:30.
   - `laterDateShiftsForward`: 10:00 → 11:00 ergibt 11:00, 11:10, 11:30.
   - `clearedDateRemovesDates`: neue Zeit `null` → alle drei ohne Zeit, kein Fehler.
   - `noOldDateSetsNewDate`: erster Punkt ohne Zeit, neue Zeit 09:00 → alle 09:00 (wie bisher), und jeder Punkt hat ein eigenes `Date`-Objekt (`assertNotSame`).
-- [ ] **Step 2:** `gradlew build -PofflineCheck` → FAIL (Methode fehlt).
-- [ ] **Step 3:** umsetzen: Differenz mit Vorzeichen, je Punkt `setDate(new Date(…))` statt das vorhandene `Date` zu ändern.
-- [ ] **Step 4: UI-Test** `undoRestoresDates` in `EditDateUiTest`: drei Trackpunkte über `GPXEditor.setWaypointInformation(waypoints, datapoint)` (Datenpunkt = Klon des ersten Punkts mit 09:00) verschieben → 09:00, 09:10, 09:30; `undoAction()` → 10:00, 10:10, 10:30.
-- [ ] **Step 5:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.EditDateUiTest' -PofflineCheck` → grün.
-- [ ] **Step 6: Commit** „Edit waypoints: an earlier date shifts back, a cleared date removes the time“.
+- [x] **Step 2:** `gradlew build -PofflineCheck` → FAIL (Methode fehlt).
+- [x] **Step 3:** umsetzen: Differenz mit Vorzeichen, je Punkt `setDate(new Date(…))` statt das vorhandene `Date` zu ändern.
+- [x] **Step 4: UI-Test** `undoRestoresDates` in `EditDateUiTest`: drei Trackpunkte über `GPXEditor.setWaypointInformation(waypoints, datapoint)` (Datenpunkt = Klon des ersten Punkts mit 09:00) verschieben → 09:00, 09:10, 09:30; `undoAction()` → 10:00, 10:10, 10:30.
+- [x] **Step 5:** `gradlew build uiTest '-PuiTests=tf.gpx.edit.main.EditDateUiTest' -PofflineCheck` → grün.
+- [x] **Step 6: Commit** „Edit waypoints: an earlier date shifts back, a cleared date removes the time“.
 
 ### Task 5: Linienbreite in der Einheit der Datei, Version nur in build.gradle
 
@@ -165,15 +165,15 @@ Ausgangsdaten der Tests, Track mit zwei Segmenten:
 - Modify: `src/main/java/tf/gpx/edit/extension/LineStyle.java` (`getWidth`, `setWidth`), `src/main/java/tf/gpx/edit/main/GPXEditor.java` (`lateInitialize`, Zeile 473)
 - Test: `src/test/java/tf/gpx/edit/items/TestLineStyle.java`
 
-- [ ] **Step 1: Failing test** `widthSurvivesSaveInUnitOfFile`: Track mit Locus-Erweiterung, einmal `lsUnits` `PIXELS`, einmal `MILLIMETERS` (Vorlage: `testxmnls.gpx`); `setWidth(5.0)`, speichern, neu laden → `getWidth()` 5.0 ± 0.01. Bei `PIXELS` steht in der Datei `5.0`.
-- [ ] **Step 2:** `gradlew build -PofflineCheck` → FAIL nur für `MILLIMETERS`.
-- [ ] **Step 3:** umsetzen: Einheit in eine private Methode, die `getWidth` und `setWidth` nutzen; `setWidth` schreibt genau einmal – Millimeter auf 4 Nachkommastellen gerundet oder Pixel wie bisher. Den auskommentierten Code in `setWidth` entfernen. In `lateInitialize` `"v6.0"` durch `"development"` ersetzen, mit Kommentar, dass die Version aus dem Jar kommt.
-- [ ] **Step 4:** `gradlew build -PofflineCheck` → grün, auch `TestGPXEditorExtensions` (erwartet weiter `6.0`).
-- [ ] **Step 5: Commit** „Line width is written once in the unit of the file, version only in build.gradle“.
+- [x] **Step 1: Failing test** `widthSurvivesSaveInUnitOfFile`: Track mit Locus-Erweiterung, einmal `lsUnits` `PIXELS`, einmal `MILLIMETERS` (Vorlage: `testxmnls.gpx`); `setWidth(5.0)`, speichern, neu laden → `getWidth()` 5.0 ± 0.01. Bei `PIXELS` steht in der Datei `5.0`.
+- [x] **Step 2:** `gradlew build -PofflineCheck` → FAIL nur für `MILLIMETERS`.
+- [x] **Step 3:** umsetzen: Einheit in eine private Methode, die `getWidth` und `setWidth` nutzen; `setWidth` schreibt genau einmal – Millimeter auf 4 Nachkommastellen gerundet oder Pixel wie bisher. Den auskommentierten Code in `setWidth` entfernen. In `lateInitialize` `"v6.0"` durch `"development"` ersetzen, mit Kommentar, dass die Version aus dem Jar kommt.
+- [x] **Step 4:** `gradlew build -PofflineCheck` → grün, auch `TestGPXEditorExtensions` (erwartet weiter `6.0`).
+- [x] **Step 5: Commit** „Line width is written once in the unit of the file, version only in build.gradle“.
 
 ### Task 6: Doku, Abschluss
 
-- [ ] **Step 1: Spec:** Entscheidungen B1 (Invertieren: Spanne, Min/Max, POIs, Routen), B2 (Präferenzen: vier Fehler, keine automatische Reparatur), B3 (Datum in „Edit waypoint(s)“), B4 (Breite in der Einheit der Datei, `lsWidth` in Plan 6); Plan-Tabelle Zeile 4; Zufallsfunde als erledigt markieren, „nur fehlende Höhen“ mit Verweis auf 2a. Dazu die zurückgestellten Minors aus 2a:
+- [x] **Step 1: Spec:** Entscheidungen B1 (Invertieren: Spanne, Min/Max, POIs, Routen), B2 (Präferenzen: vier Fehler, keine automatische Reparatur), B3 (Datum in „Edit waypoint(s)“), B4 (Breite in der Einheit der Datei, `lsWidth` in Plan 6); Plan-Tabelle Zeile 4; Zufallsfunde als erledigt markieren, „nur fehlende Höhen“ mit Verweis auf 2a. Dazu die zurückgestellten Minors aus 2a:
   1. openrouteservice pausiert beim Zuweisen auf dem FX-Thread
   2. `SRTM_FIRST` fragt SRTM bei einem Fehlschlag zweimal
   3. nur das erste Problem steht im Log, ein leerer SRTM-Ordner gar nicht
@@ -184,7 +184,7 @@ Ausgangsdaten der Tests, Track mit zwei Segmenten:
   8. Testnamen versprechen mehr, als sie prüfen
   9. Javadoc-, Zeilenende- und Import-Stil (`SRTMDataOptions` u. a.)
   10. der 3D-Viewer nimmt den Ordner der ersten Datei
-- [ ] **Step 2:** voller Lauf `gradlew build uiTest -PofflineCheck` parallel zum Review (frischer Reviewer), Fixes, voller Lauf, `uiTestScreen`, `installDist`. Commit „Spec: plan 4 implemented“.
+- [x] **Step 2:** voller Lauf `gradlew build uiTest -PofflineCheck` parallel zum Review (frischer Reviewer), Fixes, voller Lauf, `uiTestScreen`, `installDist`. Commit „Spec: plan 4 implemented“.
 - [ ] **Step 3: Manuelle Prüfung (Nutzer):**
   1. Preferences: Stationary radius 50, Nachbarn 30, Dauer 15 eintragen; Smoothing kurz auf SavitzkyGolay, 8 eintragen, „Save“; danach wieder öffnen, auf Hampel stellen, „Save“. Beim dritten Öffnen stehen alle Werte noch so da.
   2. „Find Stationaries“ auf einem Track mit einer langen Pause: die Pause wird gefunden.
