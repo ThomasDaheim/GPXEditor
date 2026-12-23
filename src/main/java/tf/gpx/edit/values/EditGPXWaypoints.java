@@ -626,6 +626,8 @@ public class EditGPXWaypoints extends AbstractStage {
             calendar.setTime(waypoint.getDate());
             waypointTimeTxt.setCalendar(calendar);
         } else {
+            // also the calendar - otherwise the date stays empty for the next waypoint if it has the same one as the previous
+            waypointTimeTxt.setCalendar(null);
             waypointTimeTxt.setText("");
         }
         waypointSrcTxt.setText(setNullStringToEmpty(waypoint.getSrc()));
@@ -697,6 +699,8 @@ public class EditGPXWaypoints extends AbstractStage {
             calendar.setTime(waypoint.getDate());
             waypointTimeTxt.setCalendar(calendar);
         } else {
+            // also the calendar - otherwise the date stays empty for the next waypoint if it has the same one as the previous
+            waypointTimeTxt.setCalendar(null);
             waypointTimeTxt.setText("");
         }
 

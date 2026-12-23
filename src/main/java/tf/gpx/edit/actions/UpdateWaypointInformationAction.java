@@ -212,7 +212,8 @@ public class UpdateWaypointInformationAction extends GPXLineItemAction<GPXWaypoi
             }
         }
     }
-        private void setMultipleLinkValues(final HashSet<Link> newValue, final BiConsumer<GPXWaypoint, HashSet<Link>> setter) {
+    
+    private void setMultipleLinkValues(final HashSet<Link> newValue, final BiConsumer<GPXWaypoint, HashSet<Link>> setter) {
         myWaypoints.stream().forEach((t) -> {
             setter.accept(t, newValue);
         });

@@ -64,6 +64,26 @@ public class TestLineStyle {
             }
         }
     }
+
+    // review of plan 4: "Delete attribute(s)" removes the unit from the file - the width is in pixels again
+    @Test
+    public void widthInPixelsAfterDeletingExtensions() throws IOException {
+        final Path gpx = folder.resolve("deleted.gpx");
+        Files.writeString(gpx, Files.readString(Path.of("src/test/resources/testxmnls.gpx")).replace("<locus:lsUnits>PIXELS<", "<locus:lsUnits>MILLIMETERS<"));
+        final GPXFile gpxfile = new GPXFile(gpx.toFile());
+        final GPXTrack track = gpxfile.getGPXTracks().get(0);
+        // the unit is known from drawing the track
+        track.getLineStyle().getWidth();
+
+        // what UpdateLineItemInformationAction does
+        track.getExtension().setExtensionData(null);
+        track.getLineStyle().reset();
+        track.getLineStyle().setWidth(5.0);
+        Assertions.assertTrue(gpxfile.writeToFile(gpx.toFile()));
+
+        Assertions.assertEquals(5.0, new GPXFile(gpx.toFile()).getGPXTracks().get(0).getLineStyle().getWidth(), 0.01);
+    }
+
     @Test
     public void testDEFAULT_LINESTYLE() {
           testIsDefaultExceptColor(LineStyle.DEFAULT_LINESTYLE, LineStyle.DEFAULT_COLOR);

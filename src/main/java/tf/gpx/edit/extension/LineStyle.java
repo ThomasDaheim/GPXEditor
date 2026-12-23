@@ -390,6 +390,7 @@ public class LineStyle {
         myColor = null;
         myOpacity = null;
         myWidth = null;
+        myWidthUnit = null;
         myLinecap = null;
     }
     

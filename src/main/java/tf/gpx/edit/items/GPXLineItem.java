@@ -28,6 +28,7 @@ package tf.gpx.edit.items;
 import java.text.DecimalFormat;
 import java.text.Format;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -323,11 +324,25 @@ public abstract class GPXLineItem implements IStylableItem {
         }
 
         // TFE, 20261223: only here and not for each child - the times are mirrored once over everything that is inverted
-        mirrorTimes(getCombinedGPXWaypoints(GPXLineItemType.GPXTrack));
+        mirrorTimes(getTrackWaypoints());
         for (GPXRoute route : getGPXRoutes()) {
             mirrorTimes(route.getGPXWaypoints());
         }
         invertOrder();
+    }
+    
+    // plain list - getCombinedGPXWaypoints() of tracks and files adds listeners to the segments with each call
+    private List<GPXWaypoint> getTrackWaypoints() {
+        if (GPXLineItemType.GPXTrackSegment.equals(getType())) {
+            return getGPXWaypoints();
+        }
+        final List<GPXWaypoint> result = new ArrayList<>();
+        for (GPXTrack track : getGPXTracks()) {
+            for (GPXTrackSegment segment : track.getGPXTrackSegments()) {
+                result.addAll(segment.getGPXWaypoints());
+            }
+        }
+        return result;
     }
     
     // t' = start + end - t with the earliest and latest time - also for unordered times mirroring twice gives the old ones

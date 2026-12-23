@@ -31,7 +31,10 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
 import javafx.scene.control.TreeTableView;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
@@ -46,6 +49,7 @@ import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXWaypoint;
+import tf.gpx.edit.values.EditGPXWaypoints;
 
 /**
  * "Edit waypoint(s)" with an earlier date of the first waypoint moves all of them back, undo and redo included.
@@ -84,9 +88,43 @@ public class EditDateUiTest {
         return waypoints.stream().map((waypoint) -> waypoint.getDate().toInstant().toString().substring(11, 16)).toList();
     }
 
+    // opens the dialog and saves without changing anything
+    private static void editAndSave(final FxRobot robot, final List<GPXWaypoint> waypoints) throws TimeoutException {
+        final EditGPXWaypoints dialog = EditGPXWaypoints.getInstance();
+        // returns only after the dialog is closed
+        Platform.runLater(() -> dialog.editWaypoints(waypoints));
+        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, dialog::isShowing);
+        robot.interact(() -> dialog.getScene().getRoot().lookupAll(".button").stream()
+                .filter((node) -> node instanceof Button button && "Save Properties".equals(button.getText()))
+                .map(Button.class::cast).findFirst().orElseThrow().fire());
+        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> !dialog.isShowing());
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    // review of plan 4: after a waypoint without date the dialog showed no date for a waypoint with the same date as before
     @Test
-    public void undoRestoresDates(final FxRobot robot) throws TimeoutException, IOException {
-        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+    public void untouchedDateStaysAfterWaypointWithoutDate(final FxRobot robot) throws TimeoutException, IOException {
+        final List<GPXWaypoint> waypoints = load(robot, UiTestSupport.waitUntilStarted(manager));
+        robot.interact(() -> waypoints.get(1).setDate(null));
+
+        editAndSave(robot, waypoints.subList(0, 1));
+        editAndSave(robot, waypoints.subList(1, 2));
+        Assertions.assertNull(waypoints.get(1).getDate());
+        editAndSave(robot, waypoints.subList(0, 1));
+        Assertions.assertEquals(Instant.parse("2026-06-01T10:00:00Z"), dateOf(waypoints.get(0)));
+
+        // the same with several waypoints
+        editAndSave(robot, waypoints.subList(1, 2));
+        editAndSave(robot, List.of(waypoints.get(0), waypoints.get(2)));
+        Assertions.assertEquals(Instant.parse("2026-06-01T10:00:00Z"), dateOf(waypoints.get(0)));
+        Assertions.assertEquals(Instant.parse("2026-06-01T10:30:00Z"), dateOf(waypoints.get(2)));
+    }
+
+    private static Instant dateOf(final GPXWaypoint waypoint) {
+        return waypoint.getDate() == null ? null : waypoint.getDate().toInstant();
+    }
+
+    private List<GPXWaypoint> load(final FxRobot robot, final GPXEditor controller) throws IOException {
         final Path gpx = folder.resolve("dates.gpx");
         Files.writeString(gpx, GPX);
         robot.interact(() -> controller.parseAndAddFiles(List.of(gpx.toFile())));
@@ -95,8 +133,14 @@ public class EditDateUiTest {
         // undo works on the selected file
         robot.interact(() -> fileList.getSelectionModel().select(fileList.getRoot().getChildren().get(0)));
         WaitForAsyncUtils.waitForFxEvents();
-        final List<GPXWaypoint> waypoints = List.copyOf(fileList.getRoot().getChildren().get(0).getValue().getGPXTracks().get(0)
+        return List.copyOf(fileList.getRoot().getChildren().get(0).getValue().getGPXTracks().get(0)
                 .getGPXTrackSegments().get(0).getGPXWaypoints());
+    }
+
+    @Test
+    public void undoRestoresDates(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final List<GPXWaypoint> waypoints = load(robot, controller);
         // what the dialog returns
         final GPXWaypoint datapoint = waypoints.get(0).cloneMe(false);
         datapoint.setDate(Date.from(Instant.parse("2026-06-01T09:00:00Z")));
