@@ -129,6 +129,10 @@ public class GPXWaypointView implements IPreferencesHolder {
         myTableView.setCache(true);
         myTableView.setCacheHint(CacheHint.SPEED);
 
+        // TFE, 20261223: found / highlighted waypoints in red, first ones in bold - missing since the style sheet isn't set for the
+        // whole window anymore (finding at the check of plan 4)
+        myTableView.getStylesheets().add(GPXWaypointView.class.getResource("/GPXEditor_GPXMeasurableView.min.css").toExternalForm());
+
         Platform.runLater(() -> {
             TableMenuUtils.addCustomTableViewMenu(myTableView);
         });

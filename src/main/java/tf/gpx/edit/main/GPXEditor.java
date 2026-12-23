@@ -1915,6 +1915,8 @@ public class GPXEditor implements Initializable {
 
         // show remaining waypoints
         showGPXWaypoints(getShownGPXMeasurables(), true, false);
+        // TFE, 20261223: the rows of the same waypoints aren't updated otherwise - no highlight (finding at the check of plan 4)
+        refreshGPXWaypointList();
         // force repaint of gpxFileList to show unsaved items
         refreshGPXFileList();
     }
