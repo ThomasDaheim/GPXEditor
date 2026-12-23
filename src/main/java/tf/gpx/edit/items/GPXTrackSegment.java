@@ -199,12 +199,7 @@ public class GPXTrackSegment extends GPXMeasurable {
         // init prev/next waypoints
         updatePrevNextGPXWaypoints();
         
-        // reset cached values
-        myLength = null;
-        myCumulativeAscent = null;
-        myCumulativeDescent = null;
-        myStartingTime = null;
-        myEndTime = null;
+        waypointValuesChanged();
         
         // TFE, 20190812: update Extension manually
         updateListValues(myGPXWaypoints);
@@ -517,16 +512,12 @@ public class GPXTrackSegment extends GPXMeasurable {
 
             updatePrevNextGPXWaypoints();
 
-            // reset cached values
-            myLength = null;
-            myCumulativeAscent = null;
-            myCumulativeDescent = null;
-            myStartingTime = null;
-            myEndTime = null;
+            waypointValuesChanged();
         }
     }
 
-    // TFE, 20261129: a waypoint got another elevation or position - e.g. "Assign elevation" (finding at the check of plan 2a)
+    // TFE, 20261129: a waypoint got another elevation, position or time - e.g. "Assign elevation" (finding at the check of plan 2a)
+    // also after a change of the list of waypoints
     @Override
     protected void waypointValuesChanged() {
         myLength = null;
@@ -534,5 +525,7 @@ public class GPXTrackSegment extends GPXMeasurable {
         myCumulativeDescent = null;
         myMinHeight = null;
         myMaxHeight = null;
+        myStartingTime = null;
+        myEndTime = null;
     }
 }

@@ -373,8 +373,8 @@ public abstract class GPXLineItem implements IStylableItem {
     public abstract void updateListValues(final ObservableList list);
 
     /**
-     * TFE, 20261129: the elevation or position of one of my waypoints has changed - values calculated from them (length,
-     * ascent, min / max height, ...) have to be calculated again. Nothing is cached here; segments and routes override.
+     * TFE, 20261129: the elevation, position or time of one of my waypoints has changed or my list of waypoints - values
+     * calculated from them (length, ascent, min / max height, start / end time, ...) have to be calculated again. Nothing is cached here; segments and routes override.
      */
     protected void waypointValuesChanged() {
     }

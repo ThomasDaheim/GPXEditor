@@ -211,10 +211,7 @@ public class GPXRoute extends GPXMeasurable {
         // init prev/next waypoints
         updatePrevNextGPXWaypoints();
         
-        // reset cached values
-        myLength = null;
-        myCumulativeAscent = null;
-        myCumulativeDescent = null;
+        waypointValuesChanged();
         
         // TFE, 20190812: update Extension manually
         updateListValues(myGPXWaypoints);
@@ -400,7 +397,7 @@ public class GPXRoute extends GPXMeasurable {
         }
 
         for (int i = 0; i < myGPXWaypoints.size(); i++) {
-            if (i > 1 && myGPXWaypoints.get(i).getWaypoint().getElevation() < myGPXWaypoints.get(i - 1).getWaypoint().getElevation()) {
+            if (i > 0 && myGPXWaypoints.get(i).getWaypoint().getElevation() < myGPXWaypoints.get(i - 1).getWaypoint().getElevation()) {
                 descent += myGPXWaypoints.get(i - 1).getWaypoint().getElevation() - myGPXWaypoints.get(i).getWaypoint().getElevation();
             }
         }
@@ -488,14 +485,12 @@ public class GPXRoute extends GPXMeasurable {
 
             updatePrevNextGPXWaypoints();
 
-            // reset cached values
-            myLength = null;
-            myCumulativeAscent = null;
-            myCumulativeDescent = null;
+            waypointValuesChanged();
         }
     }
 
     // TFE, 20261129: a waypoint got another elevation or position - e.g. "Assign elevation" (finding at the check of plan 2a)
+    // also after a change of the list of waypoints
     @Override
     protected void waypointValuesChanged() {
         myLength = null;

@@ -599,6 +599,7 @@ public class GPXWaypoint extends GPXLineItem implements IGeoCoordinate  {
     public void setDate(final Date date) {
         myWaypoint.setTime(date);
         setHasUnsavedChanges();
+        valuesChanged();
     }
 
     @Override
@@ -758,7 +759,7 @@ public class GPXWaypoint extends GPXLineItem implements IGeoCoordinate  {
         valuesChanged();
     }
 
-    // TFE, 20261129: cached values depend on elevation & position of me and my predecessor - after "Assign elevation"
+    // TFE, 20261129: cached values depend on elevation, position & time (TFE, 20261223) of me and my predecessor - after "Assign elevation"
     // slope, +dH / -dH and the height chart stayed at the old values (finding at the check of plan 2a)
     private void valuesChanged() {
         myDataCache.clear();
