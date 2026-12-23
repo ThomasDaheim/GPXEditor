@@ -138,7 +138,7 @@ public class PreferenceEditor extends AbstractStage {
             EnumHelper.getInstance().createChoiceBox(SrtmFormat.class, GPXEditorPreferences.SRTM_DOWNLOAD_FORMAT.getAsType());
 
     private final TextField breakText = initNumberField(new TextField(), false);
-    private final TextField radiusText = initNumberField(new TextField(), false);
+    private final TextField radiusText = initNumberField(new TextField(), true);
     private final TextField durationText = initNumberField(new TextField(), false);
     private final TextField neighbourText = initNumberField(new TextField(), false);
 
@@ -957,7 +957,8 @@ public class PreferenceEditor extends AbstractStage {
         return Double.valueOf("0" + value.trim());
     }
     
-    private void initPreferences() {
+    // package visible for PreferenceEditorUiTest
+    void initPreferences() {
 //        decimalFormat.setMaximumFractionDigits(340); //340 = DecimalFormat.DOUBLE_FRACTION_DIGITS
 //        decimalFormat.applyPattern("##,###.#");
 
@@ -1013,7 +1014,8 @@ public class PreferenceEditor extends AbstractStage {
         validateXMLChkBox.setSelected(GPXEditorPreferences.VALIDATE_XML_FORMAT.getAsType());
     }
     
-    private void savePreferences() {
+    // package visible for PreferenceEditorUiTest
+    void savePreferences() {
         // read values from stage
         GPXEditorPreferences.DISTANCE_ALGORITHM.put(EnumHelper.getInstance().selectedEnumChoiceBox(EarthGeometry.DistanceAlgorithm.class, distAlgoChoiceBox).name());
         GPXEditorPreferences.REDUCTION_ALGORITHM.put(EnumHelper.getInstance().selectedEnumChoiceBox(WaypointReduction.ReductionAlgorithm.class, reduceAlgoChoiceBox).name());
@@ -1040,6 +1042,7 @@ public class PreferenceEditor extends AbstractStage {
             case Hampel:
                 GPXEditorPreferences.HAMPEL_WINDOW.put(Math.max(Integer.valueOf("0"+smoothingParm1Text.getText().trim()), 1));
                 GPXEditorPreferences.HAMPEL_THRESHOLD.put(stringToDouble(smoothingParm2Text.getText()));
+                break;
             case SavitzkyGolay:
                 GPXEditorPreferences.SAVITZKYGOLAY_ORDER.put(Math.max(Integer.valueOf("0"+smoothingParm1Text.getText().trim()), 1));
                 break;
@@ -1091,8 +1094,8 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.HEIGHT_CHART_SHOW_SLOPE.put(showSlopeChkBox.isSelected());
         GPXEditorPreferences.SHOW_SPEED_CHART.put(showSpeedChartChkBox.isSelected());
 
-        GPXEditorPreferences.CLUSTER_COUNT.put(Math.max(Integer.valueOf("0"+durationText.getText().trim()), 0));
-        GPXEditorPreferences.CLUSTER_DURATION.put(Math.max(Integer.valueOf("0"+neighbourText.getText().trim()), 0));
+        GPXEditorPreferences.CLUSTER_COUNT.put(Math.max(Integer.valueOf("0"+neighbourText.getText().trim()), 0));
+        GPXEditorPreferences.CLUSTER_DURATION.put(Math.max(Integer.valueOf("0"+durationText.getText().trim()), 0));
         GPXEditorPreferences.CLUSTER_RADIUS.put(Math.max(Double.valueOf("0"+radiusText.getText().trim()), 0));
 
         GPXEditorPreferences.HEATMAP_COLORMAPPING.put(EnumHelper.getInstance().selectedEnumChoiceBox(ColorMapping.class, heatColorChoiceBox));
