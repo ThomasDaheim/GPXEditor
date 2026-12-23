@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.LongSummaryStatistics;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -309,9 +310,36 @@ public abstract class GPXLineItem implements IStylableItem {
     }
     public abstract void setChildren(final List<? extends GPXLineItem> children);
 
+    /**
+     * Inverts the order of my waypoints (and of my tracks, segments, ...) and mirrors their times, so that times that
+     * were ascending still are and the duration stays the same. Inverting twice restores order and times - undo relies on it.
+     * Tracks and segments are mirrored together over all their waypoints, each route over its own. File waypoints keep
+     * their time, waypoints without time stay without.
+     */
     public void invert() {
-        //System.out.println("inverting " + toString());
-        // nothing to invert for waypoints...
+        // nothing to invert for waypoints... - and their getGPXRoutes() is the route they belong to
+        if (GPXLineItemType.GPXWaypoint.equals(getType())) {
+            return;
+        }
+
+        // TFE, 20261223: only here and not for each child - the times are mirrored once over everything that is inverted
+        mirrorTimes(getCombinedGPXWaypoints(GPXLineItemType.GPXTrack));
+        for (GPXRoute route : getGPXRoutes()) {
+            mirrorTimes(route.getGPXWaypoints());
+        }
+        invertOrder();
+    }
+    
+    // t' = start + end - t with the earliest and latest time - also for unordered times mirroring twice gives the old ones
+    private static void mirrorTimes(final List<GPXWaypoint> waypoints) {
+        final List<GPXWaypoint> withTime = waypoints.stream().filter((waypoint) -> waypoint.getDate() != null).toList();
+        final LongSummaryStatistics times = withTime.stream().mapToLong((waypoint) -> waypoint.getDate().getTime()).summaryStatistics();
+        for (GPXWaypoint waypoint : withTime) {
+            waypoint.setDate(new Date(times.getMin() + times.getMax() - waypoint.getDate().getTime()));
+        }
+    }
+    
+    private void invertOrder() {
         if (!GPXLineItemType.GPXWaypoint.equals(getType())) {
             // invert order of children
             // TFE, 20260208: this is painfully slow for a large number of waypoints. lets play around with it.
@@ -325,7 +353,7 @@ public abstract class GPXLineItem implements IStylableItem {
             // nothing to invert for tracksegments - they have waypoints as children...
             if (!GPXLineItemType.GPXTrackSegment.equals(getType())) {
                 for (GPXLineItem child : children) {
-                    child.invert();
+                    child.invertOrder();
                 }
             }
         }
