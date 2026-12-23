@@ -151,7 +151,7 @@ public class UpdateWaypointInformationAction extends GPXLineItemAction<GPXWaypoi
         // TFE, 20200925: set date as well - if different from date of first waypoint
         if (((waypoint.getDate() == null) && (myDatapoint.getDate() != null)) || 
                 ((waypoint.getDate() != null) && !waypoint.getDate().equals(myDatapoint.getDate()))) {
-            setMultipleDateValues(waypoint.getDate(), myDatapoint.getDate());
+            shiftDates(myWaypoints, waypoint.getDate(), myDatapoint.getDate());
         }
         
         if (myWaypoints.size() == 1) {
@@ -188,35 +188,31 @@ public class UpdateWaypointInformationAction extends GPXLineItemAction<GPXWaypoi
         });
     }
     
-    private void setMultipleDateValues(final Date oldDate, final Date newDate) {
-        long diffInMillies;
-        if (oldDate != null) {
-            diffInMillies = Math.abs(newDate.getTime() - oldDate.getTime());
-        } else {
-            // no previous date - the diff is the whole value!
-            diffInMillies = newDate.getTime();
-        }
-        
-        // set date accordingly
-        myWaypoints.stream().forEach((t) -> {
-            if (t.getDate() != null) {
-                if (oldDate != null) {
-                    t.getDate().setTime(t.getDate().getTime() + diffInMillies);
-                } else {
-                    // tricky, first waypoint didn't have a date but this one has
-                    // what would we do in this case? nothing? overwrite with new value and foce all dates to same value?
-                    t.setDate(newDate);
-                }
+    /**
+     * Moves the dates of all waypoints by the difference between old and new date of the first one - also to an earlier
+     * date. Without an old date all waypoints get the new one, as do waypoints without a date.
+     *
+     * @param waypoints the edited waypoints
+     * @param oldDate   date of the first waypoint until now, {@code null} if it has none
+     * @param newDate   new date of the first waypoint, {@code null} removes the date of all waypoints
+     */
+    static void shiftDates(final List<GPXWaypoint> waypoints, final Date oldDate, final Date newDate) {
+        // calculated once - oldDate might be the date of a waypoint that is changed below
+        final long diffInMillis = (oldDate != null && newDate != null) ? newDate.getTime() - oldDate.getTime() : 0;
+
+        for (GPXWaypoint waypoint : waypoints) {
+            // each waypoint gets its own object - a changed Date would also change the values stored for undo
+            if (newDate == null) {
+                waypoint.setDate(null);
+            } else if (oldDate == null || waypoint.getDate() == null) {
+                // tricky, first waypoint didn't have a date but this one might have - overwrite with new value
+                waypoint.setDate(new Date(newDate.getTime()));
             } else {
-                // no previous date - use the new value
-                t.setDate(newDate);
+                waypoint.setDate(new Date(waypoint.getDate().getTime() + diffInMillis));
             }
-            // TFE, 20210606: getDate().setTime) doesn't call setHasUnsavedChanges() behind the scenes
-            t.setHasUnsavedChanges();
-        });
+        }
     }
-    
-    private void setMultipleLinkValues(final HashSet<Link> newValue, final BiConsumer<GPXWaypoint, HashSet<Link>> setter) {
+        private void setMultipleLinkValues(final HashSet<Link> newValue, final BiConsumer<GPXWaypoint, HashSet<Link>> setter) {
         myWaypoints.stream().forEach((t) -> {
             setter.accept(t, newValue);
         });
