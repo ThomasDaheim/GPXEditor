@@ -190,7 +190,7 @@ public class UpdateWaypointInformationAction extends GPXLineItemAction<GPXWaypoi
     
     /**
      * Moves the dates of all waypoints by the difference between old and new date of the first one - also to an earlier
-     * date. Without an old date all waypoints get the new one, as do waypoints without a date.
+     * date. Waypoints without a date stay without. Without an old date all waypoints get the new one.
      *
      * @param waypoints the edited waypoints
      * @param oldDate   date of the first waypoint until now, {@code null} if it has none
@@ -204,10 +204,10 @@ public class UpdateWaypointInformationAction extends GPXLineItemAction<GPXWaypoi
             // each waypoint gets its own object - a changed Date would also change the values stored for undo
             if (newDate == null) {
                 waypoint.setDate(null);
-            } else if (oldDate == null || waypoint.getDate() == null) {
+            } else if (oldDate == null) {
                 // tricky, first waypoint didn't have a date but this one might have - overwrite with new value
                 waypoint.setDate(new Date(newDate.getTime()));
-            } else {
+            } else if (waypoint.getDate() != null) {
                 waypoint.setDate(new Date(waypoint.getDate().getTime() + diffInMillis));
             }
         }

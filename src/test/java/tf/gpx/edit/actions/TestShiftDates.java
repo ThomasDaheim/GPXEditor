@@ -84,6 +84,17 @@ public class TestShiftDates {
         Assertions.assertEquals(List.of(time("11:00"), time("11:10"), time("11:30")), dates(waypoints));
     }
 
+    // decision of the user 23.12.2026: the new start time would be a jump back in the middle of the track
+    @Test
+    public void waypointWithoutDateStaysWithout() throws IOException {
+        final List<GPXWaypoint> waypoints = waypoints();
+        waypoints.get(1).setDate(null);
+        UpdateWaypointInformationAction.shiftDates(waypoints, waypoints.get(0).getDate(), time("09:00"));
+        Assertions.assertEquals(time("09:00"), waypoints.get(0).getDate());
+        Assertions.assertNull(waypoints.get(1).getDate());
+        Assertions.assertEquals(time("09:30"), waypoints.get(2).getDate());
+    }
+
     @Test
     public void clearedDateRemovesDates() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
