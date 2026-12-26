@@ -58,7 +58,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
         // TFE, 20261226: plan 5
         UPDATE_LINESTYLE,
         MOVE_MEASURABLES,
-        INSERT_MEASURABLES;
+        INSERT_MEASURABLES,
+        MERGE_FILES;
         
         @Override
         public String toString() {
@@ -85,6 +86,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                     return "Split";
                 case INVERT_SELECTED_WAYPOINTS:
                     return "Invert selection";
+                case MERGE_FILES:
+                    return "Merge";
                 case MERGE_DELETE_TRACKSEGMENTS:
                 case MERGE_DELETE_TRACKS:
                 case MERGE_DELETE_ROUTES:
@@ -112,6 +115,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case MOVE_MEASURABLES:
                 case INSERT_MEASURABLES:
                     return "measurables";
+                case MERGE_FILES:
+                    return "files";
                 case MERGE_DELETE_TRACKSEGMENTS:
                     return "track segments";
                 case MERGE_DELETE_TRACKS:

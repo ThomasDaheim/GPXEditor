@@ -120,6 +120,7 @@ import tf.gpx.edit.actions.MergeDeleteMetadataAction;
 import tf.gpx.edit.actions.MergeDeleteRoutesAction;
 import tf.gpx.edit.actions.MergeDeleteTrackSegmentsAction;
 import tf.gpx.edit.actions.MergeDeleteTracksAction;
+import tf.gpx.edit.actions.MergeFilesAction;
 import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.actions.UpdateLineItemInformationAction;
@@ -1823,25 +1824,33 @@ public class GPXEditor implements Initializable {
             return;
         }
 
+        mergeFiles(gpxFiles);
+    }
+    
+    // after the user has confirmed
+    void mergeFiles(final List<GPXFile> gpxFiles) {
         if (gpxFiles.size() > 1) {
-            final GPXFile mergedGPXFile = GPXStructureHelper.getInstance().mergeGPXFiles(gpxFiles);
-
-            removeGPXFileListListener();
-
-            gpxFileList.getSelectionModel().clearSelection();
-
-            // remove all the others from the list
-            for (GPXFile gpxFile : gpxFiles.subList(1, gpxFiles.size())) {
-                gpxFileList.removeGPXFile(gpxFile);
-            }
-
-            // refresh remaining item
-            gpxFileList.replaceGPXFile(mergedGPXFile);
-
-            refreshGPXFileList();
-
-            addGPXFileListListener();
+            // TFE, 20261226: with undo - part of the history of the first file, it stays in the list (plan 5)
+            final IDoUndoAction mergeAction = new MergeFilesAction(this, gpxFileList, gpxFiles);
+            mergeAction.doAction();
+            addDoneAction(mergeAction, gpxFiles.get(0).getUndoKey());
         }
+    }
+    
+    /**
+     * Adds, removes or replaces files in the file list and selects one of them.
+     *
+     * @param change what to do
+     * @param toSelect file to select afterwards - undo and redo work on the file of the selection
+     */
+    public void changeFileList(final Runnable change, final GPXFile toSelect) {
+        removeGPXFileListListener();
+        gpxFileList.getSelectionModel().clearSelection();
+        change.run();
+        gpxFileList.refresh();
+        addGPXFileListListener();
+        
+        gpxFileList.selectItems(List.of(toSelect));
     }
 
     public void mergeDeleteItems(final Event event, final MergeDeleteItems mergeOrDelete) {

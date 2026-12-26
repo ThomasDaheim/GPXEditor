@@ -1181,15 +1181,15 @@ public class GPXMeasurableView implements IPreferencesHolder {
     }
     
     public void removeGPXFile(final GPXFile gpxFile) {
-        final int index = getIndexForGPXFile(gpxFile);
+        final int index = indexOf(gpxFile);
         if (index > -1) {
             // something went horribly wrong...
-            myTreeTableView.getRoot().getChildren().remove(getIndexForGPXFile(gpxFile));        
+            myTreeTableView.getRoot().getChildren().remove(indexOf(gpxFile));        
         }
     }
     
     public void replaceGPXFile(final GPXFile gpxFile) {
-        int index = getIndexForGPXFile(gpxFile);
+        int index = indexOf(gpxFile);
         if (index > -1) {
             // something went horribly wrong...
             myTreeTableView.getRoot().getChildren().remove(index);
@@ -1198,6 +1198,15 @@ public class GPXMeasurableView implements IPreferencesHolder {
             index = 0;
         }
         myTreeTableView.getRoot().getChildren().add(index, createTreeItemForGPXFile(gpxFile));
+    }
+    
+    /**
+     * @param index place in the list - the last one if there are fewer files
+     * @param gpxFile file to add there
+     */
+    public void insertGPXFile(final int index, final GPXFile gpxFile) {
+        final List<TreeItem<GPXMeasurable>> gpxFileItems = myTreeTableView.getRoot().getChildren();
+        gpxFileItems.add(Math.min(index, gpxFileItems.size()), createTreeItemForGPXFile(gpxFile));
     }
     
     public void clear() {
@@ -1209,7 +1218,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
      * @return true if it is in the list
      */
     public boolean isOpen(final GPXFile gpxFile) {
-        return getIndexForGPXFile(gpxFile) > -1;
+        return indexOf(gpxFile) > -1;
     }
 
     /**
@@ -1280,7 +1289,11 @@ public class GPXMeasurableView implements IPreferencesHolder {
         root.getChildren().forEach((child) -> forEachTreeItem(child, consumer));
     }
 
-    private int getIndexForGPXFile(final GPXFile gpxFile) {
+    /**
+     * @param gpxFile file to look for
+     * @return its place in the list, -1 if it isn't there
+     */
+    public int indexOf(final GPXFile gpxFile) {
         int result = -1;
         
         final List<TreeItem<GPXMeasurable>> gpxFileItems = myTreeTableView.getRoot().getChildren();

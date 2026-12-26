@@ -352,6 +352,16 @@ public class GPXFile extends GPXMeasurable {
         setHasUnsavedChanges();
     }
 
+    /**
+     * Sets the name as it is - undo needs the name from the file system, that might have characters {@link #setName} replaces.
+     *
+     * @param name name of the file, with extension
+     */
+    public void restoreName(final String name) {
+        myGPXFileName = name;
+        setHasUnsavedChanges();
+    }
+
     public String getPath() {
         return myGPXFilePath;
     }
