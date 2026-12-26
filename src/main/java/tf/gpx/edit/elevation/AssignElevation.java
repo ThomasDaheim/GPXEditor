@@ -374,6 +374,17 @@ public class AssignElevation extends AbstractStage  {
     }
     
     public boolean assignElevationNoUI(final List<? extends GPXLineItem> gpxLineItems) {
+        return assignElevationNoUI(gpxLineItems, true);
+    }
+
+    /**
+     * Assigns elevations without any dialog.
+     *
+     * @param gpxLineItems items whose waypoints get an elevation
+     * @param doUndo true: with undo steps for the elevations, false: the caller has an undo step for the whole change
+     * @return true if elevations have been looked up
+     */
+    public boolean assignElevationNoUI(final List<? extends GPXLineItem> gpxLineItems, final boolean doUndo) {
         if (CollectionUtils.isEmpty(gpxLineItems)) {
             // nothing to do
             return false;
@@ -392,7 +403,7 @@ public class AssignElevation extends AbstractStage  {
                     new GPXAssignElevationWorker(
                             new ElevationProviderOptions(myAssignMode),
                             new SRTMDataOptions(myInterpolation, mySRTMDataPath),
-                            true,
+                            doUndo,
                             GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
             GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
 

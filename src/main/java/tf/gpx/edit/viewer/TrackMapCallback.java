@@ -63,7 +63,8 @@ public class TrackMapCallback extends MapCallback {
 
         final List<LatLonElev> latlongs = new ArrayList<>();
         // parse coords string back into LatLongs
-        for (String latlongstring : coords.split(" - ")) {
+        // TFE, 20261226: no points left - e.g. drawing ended after the first point (plan 5)
+        for (String latlongstring : coords.isBlank() ? new String[0] : coords.split(" - ")) {
             final String[] temp = latlongstring.split(", ");
             assert temp.length == 2;
 
@@ -72,7 +73,7 @@ public class TrackMapCallback extends MapCallback {
             latlongs.add(new LatLonElev(lat, lon));
         }
 
-        myTrackMap.updateGPXRoute(route, latlongs);
+        myTrackMap.updateGPXRoute(event, route, latlongs);
     }
 
     @Override

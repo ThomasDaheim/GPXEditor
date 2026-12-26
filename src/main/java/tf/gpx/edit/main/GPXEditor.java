@@ -1228,8 +1228,9 @@ public class GPXEditor implements Initializable {
      * Undo and redo of changed lists: sets them and shows them in the file list, in the list of waypoints and on the map.
      *
      * @param lists lists to set in their file
+     * @param changedRoutes routes that have been changed on the map - if there are any, only they are redrawn there
      */
-    public void restoreLists(final FileLists lists) {
+    public void restoreLists(final FileLists lists, final List<GPXRoute> changedRoutes) {
         if (!Platform.isFxApplicationThread()) {
             lists.restore();
             return;
@@ -1251,8 +1252,13 @@ public class GPXEditor implements Initializable {
         gpxFileList.refresh();
         addGPXFileListListener();
         
+        // the rest of the map stays as it is - unless the selected item is gone
+        final boolean onlyRoutes = !changedRoutes.isEmpty() && toSelect.equals(selected);
         // copy: the list is sorted there
-        showGPXWaypoints(new ArrayList<>(toSelect), true, false);
+        showGPXWaypoints(new ArrayList<>(toSelect), !onlyRoutes, false);
+        if (onlyRoutes) {
+            TrackMap.getInstance().redrawGPXRoutes(changedRoutes);
+        }
     }
     
     /**

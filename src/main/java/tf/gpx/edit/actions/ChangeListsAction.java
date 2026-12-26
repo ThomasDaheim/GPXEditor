@@ -115,7 +115,8 @@ public class ChangeListsAction extends GPXLineItemAction<GPXMeasurable> {
 
     private boolean restore(final FileLists lists, final boolean undo) {
         if (!lists.isCurrent()) {
-            myEditor.restoreLists(lists);
+            // routes changed on the map are redrawn there - also if only something else of the file is shown
+            myEditor.restoreLists(lists, LineItemAction.CHANGE_ROUTE.equals(myAction) ? myBefore.changedRoutes(myAfter) : List.of());
             if (!myRelated.isEmpty()) {
                 myEditor.explainRelatedSteps(this, undo);
             }

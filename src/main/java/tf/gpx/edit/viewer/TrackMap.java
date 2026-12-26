@@ -79,6 +79,9 @@ import org.apache.commons.collections4.bidimap.DualHashBidiMap;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.text.StringEscapeUtils;
 import org.controlsfx.control.PopOver;
+import tf.gpx.edit.actions.ChangeListsAction;
+import tf.gpx.edit.actions.FileLists;
+import tf.gpx.edit.actions.GPXLineItemAction.LineItemAction;
 import tf.gpx.edit.elevation.AssignElevation;
 import tf.gpx.edit.elevation.ElevationProviderBuilder;
 import tf.gpx.edit.elevation.ElevationProviderOptions;
@@ -92,6 +95,7 @@ import tf.gpx.edit.helper.TimeZoneProvider;
 import tf.gpx.edit.image.ImageProvider;
 import tf.gpx.edit.image.MapImage;
 import tf.gpx.edit.image.MapImageViewer;
+import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
 import tf.gpx.edit.items.GPXLineItemHelper;
 import tf.gpx.edit.items.GPXMeasurable;
@@ -125,6 +129,7 @@ import tf.gpx.edit.values.EnterLatLon;
 import tf.gpx.edit.values.LatLonInfoViewer;
 import tf.gpx.edit.viewer.MarkerManager.SpecialMarker;
 import tf.gpx.edit.viewer.charts.ChartsPane;
+import tf.helper.doundo.DoUndoManager;
 import tf.helper.general.IPreferencesHolder;
 import tf.helper.general.ObjectsHelper;
 import tf.helper.javafx.ShowAlerts;
@@ -314,6 +319,19 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     // the line in their order (plan 3b)
     private final Set<String> shownTracks = new LinkedHashSet<>();
     private final Map<String, List<GPXWaypoint>> shownLinePoints = new HashMap<>();
+    // TFE, 20261226: per id of a route the positions its line has on the map (plan 5)
+    private final Map<String, List<Position>> shownRoutePositions = new HashMap<>();
+    // the map also reports longitudes beyond 180 - LatLon refuses them
+    private record Position(double latitude, double longitude) {
+    }
+    // TFE, 20261226: undo step that still takes changes of this route - while it is drawn or a new point is moved (plan 5)
+    private static final String VERTEX_NEW = "editable:vertex:new";
+    private static final String VERTEX_DRAGEND = "editable:vertex:dragend";
+    private static final String DRAWING_END = "editable:drawing:end";
+    private ChangeListsAction openRouteStep = null;
+    private String openRoute = null;
+    private boolean isDrawingRoute = false;
+    private int openRouteChangeCount = 0;
     // TFE, 20261202: all markers wanted on the map by id - sent to GeoHelper with flushMarkers() at the end of each
     // action, only the changes go to the page (plan 3b)
     private final LinkedHashMap<String, MapMarker> mapMarkers = new LinkedHashMap<>();
@@ -960,17 +978,16 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 final GPXRoute gpxRoute = new GPXRoute(myGPXLineItems.get(0).getGPXFile());
                 gpxRoute.setName("New route" + (routes.size() + 1));
 
-                if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
-                    // assign height
-                    AssignElevation.getInstance().assignElevationNoUI(Arrays.asList(gpxRoute));
-                }
-
-                myGPXLineItems.get(0).getGPXFile().getGPXRoutes().add(gpxRoute);
+                // TFE, 20261226: with undo - one step until drawing ends (plan 5)
+                final GPXFile gpxFile = myGPXLineItems.get(0).getGPXFile();
+                startRouteStep(routeName, true, gpxFile, () -> gpxFile.getGPXRoutes().add(gpxRoute));
 
                 // TFE, 20261202: the new line is a track of GeoHelper - removed with the others (plan 3b)
                 execScript("startNewRoute(\"" + routeName + "\");");
 
                 shownTracks.add(routeName);
+                shownLinePoints.put(routeName, new ArrayList<>());
+                shownRoutePositions.put(routeName, new ArrayList<>());
                 routes.put(routeName, gpxRoute);
 
                 // refresh fileWaypointsCount list without refreshing map...
@@ -1419,6 +1436,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 final GPXRoute gpxRoute = (GPXRoute) gpxpoint.getParent();
                 final String route = addTrack(nextId("track"), waypoints, gpxRoute.getLineStyle(), gpxRoute.getName());
                 shownLinePoints.put(route, linePoints);
+                shownRoutePositions.put(route, positionsOf(linePoints));
                 execScript("makeEditable(\"" + route + "\");");
                 routes.put(route, gpxRoute);
             }
@@ -1687,12 +1705,67 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 addTrack(entry.getKey(), positions, gpxTrack.getLineStyle(), gpxTrack.getName());
             }
         }
+        // only if points have really moved: a route that is drawn right now would end there
+        for (Map.Entry<String, GPXRoute> entry : routes.entrySet()) {
+            final String route = entry.getKey();
+            final GPXRoute gpxRoute = entry.getValue();
+            if (changedLines.contains(gpxRoute) && !positionsOf(shownLinePoints.get(route)).equals(shownRoutePositions.get(route))) {
+                execScript("makeUneditable(\"" + route + "\");");
+                addTrack(route, shownLinePoints.get(route).stream().
+                        map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList(), gpxRoute.getLineStyle(), gpxRoute.getName());
+                shownRoutePositions.put(route, positionsOf(shownLinePoints.get(route)));
+                execScript("makeEditable(\"" + route + "\");");
+            }
+        }
     }
 
-    public void updateGPXRoute(final String marker, final List<LatLonElev> latlongs) {
+    /**
+     * A route has been changed on the map - can be undone. Drawing a route is one step, inserting a point and moving it
+     * without releasing the mouse as well; everything else is a step of its own.
+     *
+     * @param event event of Leaflet.Editable or "routing:routingend"
+     * @param marker id of the route
+     * @param latlongs all its points now
+     */
+    public void updateGPXRoute(final String event, final String marker, final List<LatLonElev> latlongs) {
         final GPXRoute gpxRoute = routes.get(marker);
-        assert gpxRoute != null;
+        if (gpxRoute == null) {
+            // TFE, 20261226: gone since undo (plan 5)
+            return;
+        }
         
+        final boolean isOpen = openRouteStep != null && marker.equals(openRoute) && 
+                openRouteChangeCount == DoUndoManager.getInstance().changeCountProperty().get();
+        final boolean isDrawing = isOpen && isDrawingRoute;
+        
+        if (!positionsOf(gpxRoute.getGPXWaypoints()).equals(toPositions(latlongs))) {
+            if (isDrawing || (isOpen && VERTEX_DRAGEND.equals(event))) {
+                setPointsOfRoute(marker, gpxRoute, latlongs);
+                openRouteStep.setAfter(FileLists.of(gpxRoute.getGPXFile()));
+            } else {
+                startRouteStep(marker, false, gpxRoute.getGPXFile(), () -> setPointsOfRoute(marker, gpxRoute, latlongs));
+            }
+
+            //refresh fileWaypointsCount list without refreshing map...
+            myGPXEditor.refillGPXWaypointList(false);
+        }
+        
+        if (isDrawing ? DRAWING_END.equals(event) : !VERTEX_NEW.equals(event)) {
+            openRouteStep = null;
+        }
+    }
+    
+    // new undo step for the change - it stays open for what belongs to it as well
+    private void startRouteStep(final String route, final boolean isDrawing, final GPXFile gpxFile, final Runnable change) {
+        final List<ChangeListsAction> steps = myGPXEditor.changeLists(LineItemAction.CHANGE_ROUTE, 1, List.of(gpxFile), change);
+        openRouteStep = steps.isEmpty() ? null : steps.get(0);
+        openRoute = route;
+        isDrawingRoute = isDrawing;
+        // any other change, undo or redo closes the step
+        openRouteChangeCount = DoUndoManager.getInstance().changeCountProperty().get();
+    }
+    
+    private void setPointsOfRoute(final String marker, final GPXRoute gpxRoute, final List<LatLonElev> latlongs) {
         final List<GPXWaypoint> newGPXWaypoints = new ArrayList<>();
         int i = 1;
         for (LatLonElev latlong : latlongs) {
@@ -1702,27 +1775,20 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             i++;
         }
 
-        final List<GPXWaypoint> oldGPXWaypoints = gpxRoute.getGPXWaypoints();
-        if (!oldGPXWaypoints.isEmpty()) {
-            // remove old start / end markers
-            GPXWaypoint gpxWaypoint = oldGPXWaypoints.get(0);
-            String gpxMarker = markers.removeValue(gpxWaypoint);
-            mapMarkers.remove(gpxMarker);
-
-            // we have start & end markers
-            if (oldGPXWaypoints.size() > 1) {
-                gpxWaypoint = oldGPXWaypoints.get(oldGPXWaypoints.size()-1);
-                gpxMarker = markers.removeValue(gpxWaypoint);
-                mapMarkers.remove(gpxMarker);
-            }
-        }
+        // remove old start / end markers and selected points
+        removeMarkersOfRoute(gpxRoute);
         
         gpxRoute.setGPXWaypoints(newGPXWaypoints);
+        // the line has these points already
+        shownLinePoints.put(marker, newGPXWaypoints);
+        shownRoutePositions.put(marker, positionsOf(newGPXWaypoints));
+        registerPointsOfRoute(newGPXWaypoints);
         
         // TFE, update only after setting new waypoints...
         if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
             // assign height
-            AssignElevation.getInstance().assignElevationNoUI(Arrays.asList(gpxRoute));
+            // TFE, 20261226: part of the undo step of the route (plan 5)
+            AssignElevation.getInstance().assignElevationNoUI(Arrays.asList(gpxRoute), false);
         }
 
         if (!newGPXWaypoints.isEmpty()) {
@@ -1739,12 +1805,73 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             }
         }
         flushMarkers();
-
-        //refresh fileWaypointsCount list without refreshing map...
-        myGPXEditor.refillGPXWaypointList(false);
     }
     
-    public void playbackItem(final GPXMeasurable item) {
+    private static List<Position> positionsOf(final List<GPXWaypoint> gpxWaypoints) {
+        return gpxWaypoints.stream().map((t) -> new Position(t.getLatitude(), t.getLongitude())).toList();
+    }
+    private static List<Position> toPositions(final List<LatLonElev> latlongs) {
+        return latlongs.stream().map((t) -> new Position(t.getLatitude(), t.getLongitude())).toList();
+    }
+
+    // points that can be selected on the map
+    private void registerPointsOfRoute(final List<GPXWaypoint> gpxWaypoints) {
+        for (GPXWaypoint gpxWaypoint : gpxWaypoints) {
+            // never one of the names given in showWaypoints
+            gpxWaypoint.setMarker(nextId(ROUTEPOINT_MARKER + "-"));
+            routeWaypoints.put(gpxWaypoint.getMarker(), gpxWaypoint);
+        }
+    }
+
+    // start and end marker, selected points - the line stays
+    private void removeMarkersOfRoute(final GPXRoute gpxRoute) {
+        for (BidiMap<String, GPXWaypoint> waypoints : List.of(markers, selectedWaypoints, routeWaypoints)) {
+            final List<String> ids = waypoints.entrySet().stream().
+                    filter((t) -> t.getValue().<GPXLineItem>getParent() == gpxRoute).map(Map.Entry::getKey).toList();
+            for (String id : ids) {
+                waypoints.remove(id);
+                mapMarkers.remove(id);
+            }
+        }
+    }
+
+    /**
+     * Undo and redo of changes on the map: the routes are shown as they are now and can be edited - or are gone if they
+     * aren't in their file any more. Ends drawing and routing.
+     *
+     * @param gpxRoutes changed, added or removed routes
+     */
+    public void redrawGPXRoutes(final List<GPXRoute> gpxRoutes) {
+        if (isDisabled() || !isLoaded) {
+            return;
+        }
+        
+        // while routing its line isn't on the map
+        execScript("stopRouting(false);");
+        for (GPXRoute gpxRoute : gpxRoutes) {
+            final String id = routes.getKey(gpxRoute);
+            if (id != null) {
+                execScript("makeUneditable(\"" + id + "\");");
+                removeTrack(id);
+                shownTracks.remove(id);
+                shownLinePoints.remove(id);
+                shownRoutePositions.remove(id);
+                routes.remove(id);
+            }
+            removeMarkersOfRoute(gpxRoute);
+            if (gpxRoute == currentGPXRoute) {
+                currentGPXRoute = null;
+            }
+            
+            final List<GPXWaypoint> gpxWaypoints = new ArrayList<>(gpxRoute.getGPXWaypoints());
+            if (gpxRoute.getParent() != null && !gpxWaypoints.isEmpty()) {
+                registerPointsOfRoute(gpxWaypoints);
+                showWaypointsOnMap(gpxWaypoints.stream().map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList(), gpxWaypoints, gpxWaypoints);
+            }
+        }
+        flushMarkers();
+    }
+        public void playbackItem(final GPXMeasurable item) {
         if (!item.isGPXTrack() && !item.isGPXTrackSegment()) {
             // nothing to do...
             return;
@@ -1968,6 +2095,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         }
         shownTracks.clear();
         shownLinePoints.clear();
+        shownRoutePositions.clear();
 
         // TFE, 20261202: markers are GeoHelper's as well (plan 3b)
         mapMarkers.clear();
