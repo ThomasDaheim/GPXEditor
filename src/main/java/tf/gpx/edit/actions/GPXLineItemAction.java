@@ -56,13 +56,18 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
         // new action for smoothing tracks / routes
         SMOOTH_WAYPOINTS,
         // TFE, 20261226: plan 5
-        UPDATE_LINESTYLE;
+        UPDATE_LINESTYLE,
+        MOVE_MEASURABLES,
+        INSERT_MEASURABLES;
         
         @Override
         public String toString() {
             switch (this) {
                 case INSERT_WAYPOINTS:
+                case INSERT_MEASURABLES:
                     return "Insert";
+                case MOVE_MEASURABLES:
+                    return "Move";
                 case DELETE_WAYPOINTS:
                     return "Delete";
                 case UPDATE_LINEITEM_INFORMATION:
@@ -104,6 +109,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case INVERT_MEASURABLES:
                 case SPLIT_MEASURABLES:
                 case UPDATE_LINESTYLE:
+                case MOVE_MEASURABLES:
+                case INSERT_MEASURABLES:
                     return "measurables";
                 case MERGE_DELETE_TRACKSEGMENTS:
                     return "track segments";

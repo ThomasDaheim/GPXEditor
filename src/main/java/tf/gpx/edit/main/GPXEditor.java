@@ -34,13 +34,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
@@ -103,8 +107,11 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import tf.exiftool.ExifToolLocator;
+import tf.gpx.edit.actions.ChangeListsAction;
 import tf.gpx.edit.actions.ConvertMeasurableAction;
 import tf.gpx.edit.actions.DeleteWaypointsAction;
+import tf.gpx.edit.actions.FileLists;
+import tf.gpx.edit.actions.GPXLineItemAction.LineItemAction;
 import tf.gpx.edit.actions.InsertWaypointsAction;
 import tf.gpx.edit.actions.InterpolateWaypointInformationAction;
 import tf.gpx.edit.actions.InvertMeasurablesAction;
@@ -1186,19 +1193,147 @@ public class GPXEditor implements Initializable {
         refreshGPXFileList();
     }
     
+    /**
+     * Changes the lists of files (tracks, segments, routes, points of routes) in a way that can be undone.
+     *
+     * @param action kind of change - for the description of the undo step
+     * @param itemCount number of items the user has changed - for the description of the undo step
+     * @param files all files that might be changed
+     * @param change what to do
+     * @return the undo steps: one per file whose lists have changed
+     */
+    public List<ChangeListsAction> changeLists(
+            final LineItemAction action, 
+            final int itemCount, 
+            final Collection<GPXFile> files, 
+            final Runnable change) {
+        final List<FileLists> listsBefore = files.stream().distinct().map(FileLists::of).toList();
+        
+        change.run();
+        
+        final List<ChangeListsAction> steps = listsBefore.stream().
+                filter((before) -> !before.isCurrent()).
+                map((before) -> new ChangeListsAction(action, this, itemCount, before, FileLists.of(before.getFile()))).toList();
+        for (ChangeListsAction step : steps) {
+            step.setRelated(steps.stream().filter((other) -> other != step).toList());
+            // changes nothing, only the state of the action
+            step.doAction();
+            addDoneAction(step, step.getFile().getUndoKey());
+        }
+        return steps;
+    }
+    
+    /**
+     * Undo and redo of changed lists: sets them and shows them in the file list, in the list of waypoints and on the map.
+     *
+     * @param lists lists to set in their file
+     */
+    public void restoreLists(final FileLists lists) {
+        if (!Platform.isFxApplicationThread()) {
+            lists.restore();
+            return;
+        }
+        
+        removeGPXFileListListener();
+        final List<GPXMeasurable> selected = gpxFileList.getSelectedGPXMeasurables();
+        // the selected items might have no file any more in a moment
+        gpxFileList.getSelectionModel().clearSelection();
+        gpxFileList.changeAndKeepExpanded(lists::restore);
+        gpxFileList.sort();
+        
+        // undo and redo work on the file of the selection - it has to stay in this file
+        List<GPXMeasurable> toSelect = selected.stream().filter(gpxFileList::isShown).toList();
+        if (toSelect.stream().noneMatch((t) -> lists.getFile().equals(t.getGPXFile()))) {
+            toSelect = List.of(lists.getFile());
+        }
+        gpxFileList.selectItems(toSelect);
+        gpxFileList.refresh();
+        addGPXFileListListener();
+        
+        // copy: the list is sorted there
+        showGPXWaypoints(new ArrayList<>(toSelect), true, false);
+    }
+    
+    /**
+     * After undo or redo of only one step of a move between files: tells the user about the other one.
+     *
+     * @param step the step that has been undone or redone
+     * @param undo true after undo, false after redo
+     */
+    public void explainRelatedSteps(final ChangeListsAction step, final boolean undo) {
+        if (!Platform.isFxApplicationThread()) {
+            return;
+        }
+        
+        // later: undo / redo has to be completed first, the dialog would block it
+        Platform.runLater(() -> {
+            final ChangeListsAction.Hint hint = step.getHint(undo, 
+                    (file) -> gpxFileList.isOpen(file) && (undo || DoUndoManager.getInstance().canDo(file.getUndoKey())));
+            if (hint != null) {
+                ShowAlerts.getInstance().showAlert(Alert.AlertType.INFORMATION, hint.title(), hint.header(), hint.text());
+            }
+        });
+    }
+    
+    // file of the item, null for items that don't belong to a file any more - e.g. after ctrl+x
+    private static GPXFile fileOf(final GPXLineItem item) {
+        GPXLineItem result = item;
+        while (result != null && !result.isGPXFile()) {
+            result = result.getParent();
+        }
+        return (GPXFile) result;
+    }
+    
+    /**
+     * Inserts copies of tracks, segments or routes - can be undone, one step per changed file. The first inserted item is
+     * selected afterwards.
+     *
+     * @param target item to insert at or to insert into
+     * @param items items to insert, last one first
+     * @param position above or below the target
+     * @param doRemove true to move the items, false to copy them
+     */
     public void insertMeasureablesAtPosition(
             final GPXMeasurable target, 
             final List<GPXMeasurable> items, 
             final GPXEditor.RelativePosition position, 
-            final boolean doRemove, 
-            final int selectPosition) {
+            final boolean doRemove) {
         if(target == null || items.isEmpty()) {
             // nothing to insert...
             return;
         }
 
-        // TODO: convert into acction
-        boolean insertDone = false;
+        // TFE, 20261226: with undo (plan 5)
+        final Set<GPXFile> files = new LinkedHashSet<>();
+        files.add(target.getGPXFile());
+        if (doRemove) {
+            items.stream().map(GPXEditor::fileOf).filter(Objects::nonNull).forEach(files::add);
+        }
+        
+        removeGPXFileListListener();
+        final List<GPXMeasurable> inserted = new ArrayList<>();
+        changeLists(doRemove ? LineItemAction.MOVE_MEASURABLES : LineItemAction.INSERT_MEASURABLES, items.size(), files, 
+                () -> inserted.addAll(doInsertMeasureables(target, items, position, doRemove)));
+        
+        // TFE, 20190822: trigger re-sort manually
+        gpxFileList.getSelectionModel().clearSelection();
+        gpxFileList.sort(); 
+        gpxFileList.refresh();
+        addGPXFileListListener();
+        
+        // TFE, 20261226: undo works on the file of the selection - so its the file that has been changed
+        inserted.stream().
+                min(Comparator.comparingInt((t) -> t.<GPXLineItem>getParent().getChildrenOfType(t.getType()).indexOf(t))).
+                ifPresent((t) -> gpxFileList.selectItems(List.of(t)));
+    }
+
+    // returns the inserted items
+    private List<GPXMeasurable> doInsertMeasureables(
+            final GPXMeasurable target, 
+            final List<GPXMeasurable> items, 
+            final GPXEditor.RelativePosition position, 
+            final boolean doRemove) {
+        final List<GPXMeasurable> inserted = new ArrayList<>();
         for (GPXMeasurable item : items) {
             final GPXLineItem.GPXLineItemType insertType = item.getType();
 
@@ -1243,44 +1378,36 @@ public class GPXEditor implements Initializable {
                     break;
                 case GPXTrack:
                     locationReal.getGPXTracks().add(insertIndex, (GPXTrack) insertReal);
-                    insertDone = true;
+                    inserted.add(insertReal);
                     break;
                 case GPXTrackSegment:
                     locationReal.getGPXTrackSegments().add(insertIndex, (GPXTrackSegment) insertReal);
-                    insertDone = true;
+                    inserted.add(insertReal);
                     break;
                 case GPXRoute:
                     locationReal.getGPXRoutes().add(insertIndex, (GPXRoute) insertReal);
-                    insertDone = true;
+                    inserted.add(insertReal);
                     break;
                 default:
             }
         }
         
         // TFE, 20200726: need to extend xmnls list in gpxfile in case of copy between different files
-        if (insertDone) {
+        if (!inserted.isEmpty()) {
             // check if we have extensions in measurables from other gpxfiles and therefore might need to copy xmnls
             final boolean copyXmnls = items.stream().filter((t) -> {
-                return !target.getGPXFile().equals(t.getGPXFile()) && (t.getExtension().getExtensionsParsed() > 0);
+                return !target.getGPXFile().equals(fileOf(t)) && (t.getExtension().getExtensionsParsed() > 0);
             }).findFirst().isPresent();
             
             if (copyXmnls) {
-                Set<GPXFile> gpxFiles = items.stream().map((t) -> {
-                    return t.getGPXFile();
-                }).collect(Collectors.toSet());
-
-                gpxFiles.stream().forEach((t) -> {
+                // TFE, 20261226: no file after ctrl+x
+                items.stream().map(GPXEditor::fileOf).filter(Objects::nonNull).distinct().forEach((t) -> {
                     target.getGPXFile().extendHeader(t);
                 });
             }
         }
 
-
-        gpxFileList.getSelectionModel().clearSelection();
-        gpxFileList.getSelectionModel().select(selectPosition);
-        // TFE, 20190822: trigger re-sort manually
-        gpxFileList.sort(); 
-        refreshGPXFileList();
+        return inserted;
     }
 
     private void initBottomPane() {

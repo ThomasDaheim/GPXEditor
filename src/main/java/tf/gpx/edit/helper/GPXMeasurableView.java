@@ -34,8 +34,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -1015,7 +1019,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                     }).collect(Collectors.toList());
 
                 // TFE, 2020402: support CNTRL + DRAG
-                myGPXEditor.insertMeasureablesAtPosition(target, items, relativePosition, !myGPXEditor.isCntrlPressed(), myTreeTableView.getRow(selection.get(selection.size()-1)));
+                myGPXEditor.insertMeasureablesAtPosition(target, items, relativePosition, !myGPXEditor.isCntrlPressed());
             }
         } else if (AppClipboard.getInstance().hasContent(tableViewFormat)) {
             final GPXMeasurable target = item.getValue();
@@ -1198,6 +1202,82 @@ public class GPXMeasurableView implements IPreferencesHolder {
     
     public void clear() {
         myTreeTableView.setRoot(new TreeItem<>());
+    }
+
+    /**
+     * @param gpxFile file to look for
+     * @return true if it is in the list
+     */
+    public boolean isOpen(final GPXFile gpxFile) {
+        return getIndexForGPXFile(gpxFile) > -1;
+    }
+
+    /**
+     * @param item file, track, segment, route, ...
+     * @return its tree item, null if it isn't part of any file in the list
+     */
+    private TreeItem<GPXMeasurable> getTreeItem(final GPXMeasurable item) {
+        return getTreeItem(getRoot(), item);
+    }
+    private static TreeItem<GPXMeasurable> getTreeItem(final TreeItem<GPXMeasurable> root, final GPXMeasurable item) {
+        if (root.getValue() == item) {
+            return root;
+        }
+        for (TreeItem<GPXMeasurable> child : root.getChildren()) {
+            final TreeItem<GPXMeasurable> result = getTreeItem(child, item);
+            if (result != null) {
+                return result;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param item file, track, segment, route, ...
+     * @return true if it is part of a file in the list
+     */
+    public boolean isShown(final GPXMeasurable item) {
+        return item != null && getTreeItem(item) != null;
+    }
+
+    /**
+     * Selects exactly these items, their parents are expanded.
+     *
+     * @param items items of files in the list
+     */
+    public void selectItems(final List<GPXMeasurable> items) {
+        final List<TreeItem<GPXMeasurable>> treeItems = items.stream().map(this::getTreeItem).filter(Objects::nonNull).toList();
+        for (TreeItem<GPXMeasurable> treeItem : treeItems) {
+            for (TreeItem<GPXMeasurable> parent = treeItem.getParent(); parent != null; parent = parent.getParent()) {
+                parent.setExpanded(true);
+            }
+        }
+        getSelectionModel().clearSelection();
+        treeItems.forEach((treeItem) -> getSelectionModel().select(treeItem));
+    }
+
+    /**
+     * Changes the lists of files. Setting a list creates new tree items for its content - they are expanded as before.
+     *
+     * @param change what to do
+     */
+    public void changeAndKeepExpanded(final Runnable change) {
+        final Set<GPXMeasurable> expanded = new HashSet<>();
+        forEachTreeItem(getRoot(), (treeItem) -> {
+            if (treeItem.isExpanded()) {
+                expanded.add(treeItem.getValue());
+            }
+        });
+        change.run();
+        forEachTreeItem(getRoot(), (treeItem) -> {
+            if (expanded.contains(treeItem.getValue())) {
+                treeItem.setExpanded(true);
+            }
+        });
+    }
+    private static void forEachTreeItem(final TreeItem<GPXMeasurable> root, final Consumer<TreeItem<GPXMeasurable>> consumer) {
+        consumer.accept(root);
+        root.getChildren().forEach((child) -> forEachTreeItem(child, consumer));
     }
 
     private int getIndexForGPXFile(final GPXFile gpxFile) {
