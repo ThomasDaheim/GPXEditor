@@ -408,6 +408,52 @@ public class RouteUndoUiTest {
     }
 
     @Test
+    public void secondRouteWhileDrawingIsOneStep(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = load(robot, controller);
+        final String first = addRoute(robot);
+        draw(robot, first, 46.52, -121.90);
+        draw(robot, first, 46.53, -121.89);
+        // without finishing the first one
+        final String second = addRoute(robot);
+        draw(robot, second, 46.55, -121.90);
+        draw(robot, second, 46.56, -121.89);
+        draw(robot, second, 46.57, -121.88);
+        endDrawing(robot, second);
+        Assertions.assertEquals(3, file.getGPXRoutes().size());
+        Assertions.assertEquals(2, steps(file));
+
+        undo(robot, controller);
+        Assertions.assertEquals(2, file.getGPXRoutes().size());
+        Assertions.assertEquals(2, file.getGPXRoutes().get(1).getGPXWaypoints().size());
+        undo(robot, controller);
+        Assertions.assertEquals(1, file.getGPXRoutes().size());
+    }
+
+    @Test
+    public void longRouteIsThinnedOutAfterUndo(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        GPXEditorPreferences.MAX_WAYPOINTS_TO_SHOW.put(100);
+        final StringBuilder gpx = new StringBuilder(GPX.substring(0, GPX.indexOf("  <rte>"))).append("<rte><name>L</name>");
+        for (int i = 0; i < 1000; i++) {
+            gpx.append("<rtept lat=\"").append(46.5 + i * 0.0001).append("\" lon=\"-121.9\"/>");
+        }
+        final GPXFile file = loadGpx(robot, controller, folder, "long.gpx", gpx.append("</rte></gpx>").toString());
+        select(robot, file);
+        waitFor("route on the map", () -> polylines() == 1 && jsInt(EDITABLE) == 1);
+        final GPXRoute route = file.getGPXRoutes().get(0);
+
+        edit(robot, lineId("L"), "c[0].lat = 46.4;", "editable:vertex:dragend");
+        undo(robot, controller);
+        Assertions.assertEquals(1000, route.getGPXWaypoints().size());
+        final String[] line = line("L").split(" ");
+        Assertions.assertTrue(line.length <= 100, "points on the map: " + line.length);
+        Assertions.assertEquals("46.5,-121.9", line[0]);
+        final GPXWaypoint last = route.getGPXWaypoints().get(999);
+        Assertions.assertEquals(last.getLatitude() + "," + last.getLongitude(), line[line.length - 1]);
+    }
+
+    @Test
     public void otherChangeEndsTheStep(final FxRobot robot) throws TimeoutException, IOException {
         final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
         final GPXFile file = load(robot, controller);

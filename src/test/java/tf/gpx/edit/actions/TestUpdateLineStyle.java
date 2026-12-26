@@ -155,6 +155,28 @@ public class TestUpdateLineStyle extends GPXEditor {
         }
     }
 
+    // "Convert" gives the new item the same extension data - undo of both steps brings the old item back
+    @Test
+    public void itemWithSameExtensionDataStaysUnchanged() throws IOException {
+        final GPXFile file = load();
+        final GPXTrack original = file.getGPXTracks().get(0);
+        final GPXTrack converted = file.getGPXTracks().get(1);
+        final String before = saved(file);
+        converted.getExtension().setExtensionData(original.getExtension().getExtensionData());
+        converted.getLineStyle().reset();
+        final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(converted), blueStyle(converted));
+        action.doAction();
+        assertBlue(converted);
+        original.getLineStyle().reset();
+        assertStyle(original, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+
+        action.undoAction();
+        assertStyle(converted, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+        converted.getExtension().setExtensionData(null);
+        original.getLineStyle().reset();
+        Assertions.assertEquals(before, saved(file));
+    }
+
     @Test
     public void laterChangeOfDialogStyleIsIgnored() throws IOException {
         final GPXTrack track = load().getGPXTracks().get(0);

@@ -43,7 +43,7 @@ import tf.gpx.edit.items.GPXWaypoint;
 
 /**
  * Child lists of a file by reference: tracks, segments of each track, routes, points of each route and waypoints of the
- * file. Nothing is cloned: {@link #restore()} brings back the same objects, so that older undo steps still find their
+ * file. Nothing is cloned: {@link #restore(FileLists)} brings back the same objects, so that older undo steps still find their
  * points.
  *
  * @author thomas
@@ -74,6 +74,19 @@ public final class FileLists {
     }
 
     /**
+     * The other side of an undo step that starts with these lists. A track that has left the file since then might have
+     * lost a segment as well, a route some points - so theirs are kept, too.
+     *
+     * @return lists of the file as they are now, with the content of the tracks and routes that have left it
+     */
+    public FileLists now() {
+        final FileLists result = new FileLists(myFile);
+        mySegments.keySet().forEach((track) -> result.mySegments.computeIfAbsent(track, (t) -> new ArrayList<>(t.getGPXTrackSegments())));
+        myRoutePoints.keySet().forEach((route) -> result.myRoutePoints.computeIfAbsent(route, (t) -> new ArrayList<>(t.getGPXWaypoints())));
+        return result;
+    }
+
+    /**
      * @return the file these lists belong to
      */
     public GPXFile getFile() {
@@ -92,15 +105,27 @@ public final class FileLists {
     }
 
     /**
-     * Sets these lists in the file, only those that differ. Tracks, segments and routes that aren't in the file any more
-     * have no parent afterwards.
+     * Undo or redo: sets these lists in the file - only those that differ from the other ones, so nothing else of the file
+     * is touched. Some changes have no undo step (e.g. a new track, "Split below"): what they added in between stays.
+     * Tracks, segments and routes that aren't in the file any more have no parent afterwards.
+     *
+     * @param from the lists on the other side of the undo step
      */
-    public void restore() {
-        mySegments.forEach((track, segments) -> setItems(track.getGPXTrackSegments(), segments, track, track::setGPXTrackSegments));
-        myRoutePoints.forEach((route, points) -> setItems(route.getGPXWaypoints(), points, route, route::setGPXWaypoints));
-        setItems(myFile.getGPXTracks(), myTracks, myFile, myFile::setGPXTracks);
-        setItems(myFile.getGPXRoutes(), myRoutes, myFile, myFile::setGPXRoutes);
-        setItems(myFile.getGPXWaypoints(), myWaypoints, myFile, myFile::setGPXWaypoints);
+    public void restore(final FileLists from) {
+        mySegments.forEach((track, segments) -> {
+            // a track that comes back or goes keeps its segments
+            if (from.mySegments.containsKey(track)) {
+                setItems(track.getGPXTrackSegments(), from.mySegments.get(track), segments, track, track::setGPXTrackSegments);
+            }
+        });
+        myRoutePoints.forEach((route, points) -> {
+            if (from.myRoutePoints.containsKey(route)) {
+                setItems(route.getGPXWaypoints(), from.myRoutePoints.get(route), points, route, route::setGPXWaypoints);
+            }
+        });
+        setItems(myFile.getGPXTracks(), from.myTracks, myTracks, myFile, myFile::setGPXTracks);
+        setItems(myFile.getGPXRoutes(), from.myRoutes, myRoutes, myFile, myFile::setGPXRoutes);
+        setItems(myFile.getGPXWaypoints(), from.myWaypoints, myWaypoints, myFile, myFile::setGPXWaypoints);
     }
 
     /**
@@ -110,12 +135,17 @@ public final class FileLists {
     public List<GPXRoute> changedRoutes(final FileLists other) {
         final Set<GPXRoute> routes = new LinkedHashSet<>(myRoutes);
         routes.addAll(other.myRoutes);
-        routes.removeIf((route) -> myRoutePoints.containsKey(route) && other.myRoutePoints.containsKey(route)
+        routes.removeIf((route) -> myRoutes.contains(route) && other.myRoutes.contains(route)
                 && sameItems(myRoutePoints.get(route), other.myRoutePoints.get(route)));
         return new ArrayList<>(routes);
     }
 
-    private static <T extends GPXLineItem> void setItems(final List<T> current, final List<T> items, final GPXLineItem parent, final Consumer<List<T>> setter) {
+    private static <T extends GPXLineItem> void setItems(final List<T> current, final List<T> from, final List<T> to, final GPXLineItem parent, final Consumer<List<T>> setter) {
+        if (sameItems(from, to)) {
+            // not changed by the undo step
+            return;
+        }
+        final List<T> items = sameItems(current, from) ? to : withOtherChanges(current, from, to);
         if (sameItems(current, items)) {
             return;
         }
@@ -134,6 +164,27 @@ public final class FileLists {
                 item.setParent(null);
             }
         }
+    }
+
+    // changes without undo step since "from": added items stay behind the item they follow now, removed ones stay away
+    private static <T> List<T> withOtherChanges(final List<T> current, final List<T> from, final List<T> to) {
+        final Set<T> removed = new HashSet<>(from);
+        removed.removeAll(new HashSet<>(current));
+        final List<T> result = new ArrayList<>(to);
+        result.removeAll(removed);
+
+        final Set<T> known = new HashSet<>(from);
+        final Set<T> placed = new HashSet<>(result);
+        T previous = null;
+        for (T item : current) {
+            if (!known.contains(item) && placed.add(item)) {
+                result.add(previous == null ? 0 : result.indexOf(previous) + 1, item);
+            }
+            if (placed.contains(item)) {
+                previous = item;
+            }
+        }
+        return result;
     }
 
     private static <T> boolean sameItems(final List<T> first, final List<T> second) {

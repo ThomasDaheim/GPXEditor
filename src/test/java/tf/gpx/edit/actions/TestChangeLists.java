@@ -77,7 +77,7 @@ public class TestChangeLists extends GPXEditor {
         first.getGPXTrackSegments().remove(segments.get(1));
         Assertions.assertFalse(before.isCurrent());
 
-        before.restore();
+        before.restore(before.now());
         Assertions.assertTrue(before.isCurrent());
         Assertions.assertSame(first, file.getGPXTracks().get(0));
         Assertions.assertSame(second, file.getGPXTracks().get(1));
@@ -103,7 +103,7 @@ public class TestChangeLists extends GPXEditor {
         file.getGPXTracks().get(1).getGPXTrackSegments().add(segment);
         Assertions.assertSame(file.getGPXTracks().get(1), segment.getParent());
 
-        before.restore();
+        before.restore(before.now());
         Assertions.assertNull(track.getParent());
         Assertions.assertNull(route.getParent());
         Assertions.assertNull(segment.getParent());
@@ -121,9 +121,9 @@ public class TestChangeLists extends GPXEditor {
         second.getGPXTrackSegments().add(segment);
         final FileLists after = FileLists.of(file);
 
-        before.restore();
+        before.restore(before.now());
         Assertions.assertSame(first, segment.getParent());
-        after.restore();
+        after.restore(before);
         Assertions.assertSame(second, segment.getParent());
     }
 
@@ -135,13 +135,13 @@ public class TestChangeLists extends GPXEditor {
         file.getGPXRoutes().addListener((ListChangeListener<GPXRoute>) (change) -> changes.add("routes"));
         file.resetHasUnsavedChanges();
 
-        before.restore();
+        before.restore(before.now());
         Assertions.assertEquals(List.of(), changes);
         Assertions.assertFalse(file.hasUnsavedChanges());
 
         file.getGPXRoutes().remove(0);
         changes.clear();
-        before.restore();
+        before.restore(before.now());
         Assertions.assertFalse(changes.contains("tracks"));
         Assertions.assertTrue(changes.contains("routes"));
     }
@@ -166,6 +166,71 @@ public class TestChangeLists extends GPXEditor {
         Assertions.assertEquals(moved, saved());
     }
 
+    private int points() {
+        return file.getCombinedGPXWaypoints(null).size();
+    }
+
+    // "Split below" of the waypoint list - without undo step
+    private static GPXTrackSegment splitBelow(final GPXTrack track, final GPXTrackSegment segment, final int index) {
+        final GPXTrackSegment result = new GPXTrackSegment(track);
+        track.getGPXTrackSegments().add(result);
+        final List<GPXWaypoint> below = new ArrayList<>(segment.getGPXWaypoints().subList(index, segment.getGPXWaypoints().size()));
+        segment.getGPXWaypoints().removeAll(below);
+        result.getGPXWaypoints().addAll(below);
+        return result;
+    }
+
+    // some changes have no undo step - undo of an older step must not throw them away (review plan 5)
+    @Test
+    public void laterChangesWithoutStepSurvive() {
+        final int points = points();
+        final GPXTrack first = file.getGPXTracks().get(0);
+        final GPXTrack second = file.getGPXTracks().get(1);
+        final GPXTrackSegment segment = first.getGPXTrackSegments().get(0);
+        final GPXTrackSegment other = first.getGPXTrackSegments().get(1);
+        final FileLists before = FileLists.of(file);
+        file.getGPXTracks().remove(first);
+        file.getGPXTracks().add(first);
+        first.getGPXTrackSegments().remove(segment);
+        first.getGPXTrackSegments().add(segment);
+        final ChangeListsAction action = new ChangeListsAction(GPXLineItemAction.LineItemAction.MOVE_MEASURABLES, this, 1, before, FileLists.of(file));
+        Assertions.assertTrue(action.doAction());
+
+        final GPXTrackSegment below = splitBelow(first, segment, 2);
+        final GPXTrack added = new GPXTrack(file);
+        file.getGPXTracks().add(added);
+
+        Assertions.assertTrue(action.undoAction());
+        Assertions.assertEquals(points, points());
+        Assertions.assertEquals(List.of(segment, below, other), first.getGPXTrackSegments());
+        Assertions.assertSame(first, below.getParent());
+        Assertions.assertEquals(List.of(first, added, second), file.getGPXTracks());
+        Assertions.assertSame(file, added.getParent());
+
+        Assertions.assertTrue(action.doAction());
+        Assertions.assertEquals(points, points());
+        Assertions.assertTrue(file.getGPXTracks().containsAll(List.of(first, second, added)));
+        Assertions.assertTrue(first.getGPXTrackSegments().containsAll(List.of(segment, other, below)));
+        Assertions.assertTrue(file.getGPXTracks().indexOf(second) < file.getGPXTracks().indexOf(first));
+    }
+
+    @Test
+    public void otherListsAreLeftAlone() {
+        final int points = points();
+        final GPXTrack first = file.getGPXTracks().get(0);
+        final FileLists before = FileLists.of(file);
+        final GPXRoute route = file.getGPXRoutes().get(0);
+        file.getGPXRoutes().remove(route);
+        final FileLists after = FileLists.of(file);
+        final GPXTrackSegment below = splitBelow(first, first.getGPXTrackSegments().get(0), 2);
+
+        before.restore(after);
+        Assertions.assertSame(route, file.getGPXRoutes().get(0));
+        Assertions.assertEquals(3, first.getGPXTrackSegments().size());
+        Assertions.assertTrue(first.getGPXTrackSegments().contains(below));
+        Assertions.assertEquals(points, points());
+    }
+
     @Test
     public void changedRoutes() {
         final GPXRoute first = file.getGPXRoutes().get(0);
@@ -180,9 +245,10 @@ public class TestChangeLists extends GPXEditor {
 
         file.getGPXRoutes().remove(first);
         Assertions.assertEquals(List.of(first), shorter.changedRoutes(FileLists.of(file)));
+        Assertions.assertEquals(List.of(first), shorter.changedRoutes(shorter.now()));
         Assertions.assertEquals(List.of(first), FileLists.of(file).changedRoutes(shorter));
 
-        before.restore();
+        before.restore(before.now());
         Assertions.assertEquals(7, second.getGPXWaypoints().size());
     }
 }

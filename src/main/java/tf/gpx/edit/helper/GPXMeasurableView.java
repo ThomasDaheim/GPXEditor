@@ -598,7 +598,8 @@ public class GPXMeasurableView implements IPreferencesHolder {
         
         // TFE, 20180812: support copy, paste, cut on lineitems - analogues to waypoints
         // can't use clipboard, since GPXWaypoints can't be serialized...
-        myTreeTableView.addEventHandler(KeyEvent.KEY_PRESSED, new EventHandler<KeyEvent>() {
+        // TFE, 20261226: set instead of add - otherwise twice after Preferences -> Import (plan 5)
+        myTreeTableView.setOnKeyPressed(new EventHandler<KeyEvent>() {
             @Override
             public void handle(KeyEvent event) {
                 // TODO: generalize and merge with similar code for gpxwaypointlist
@@ -1206,7 +1207,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
      */
     public void insertGPXFile(final int index, final GPXFile gpxFile) {
         final List<TreeItem<GPXMeasurable>> gpxFileItems = myTreeTableView.getRoot().getChildren();
-        gpxFileItems.add(Math.min(index, gpxFileItems.size()), createTreeItemForGPXFile(gpxFile));
+        gpxFileItems.add(Math.clamp(index, 0, gpxFileItems.size()), createTreeItemForGPXFile(gpxFile));
     }
     
     public void clear() {

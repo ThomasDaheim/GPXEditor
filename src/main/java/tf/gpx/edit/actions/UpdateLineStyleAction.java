@@ -78,12 +78,14 @@ public class UpdateLineStyleAction extends GPXLineItemAction<GPXMeasurable> {
 
     @Override
     public boolean doHook() {
-        // a new copy each time: undo has put the last one into the items
         myStoreExtensionData.clear();
         for (GPXMeasurable item : myItems) {
-            myStoreExtensionData.add(ExtensionCloner.getInstance().copyOfExtensionData(item.getExtension()));
+            // the item gets a copy, its own data stays as it is: other items might have the same - e.g. after "Convert"
+            myStoreExtensionData.add(item.getExtension().getExtensionData());
+            item.getExtension().setExtensionData(ExtensionCloner.getInstance().copyOfExtensionData(item.getExtension()));
             
             final LineStyle lineStyle = item.getLineStyle();
+            lineStyle.reset();
             lineStyle.setColor(myColor);
             lineStyle.setWidth(myWidth);
             lineStyle.setOpacity(myOpacity);

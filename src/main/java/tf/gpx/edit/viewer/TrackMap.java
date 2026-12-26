@@ -329,6 +329,9 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     private static final String VERTEX_DRAGEND = "editable:vertex:dragend";
     private static final String DRAWING_END = "editable:drawing:end";
     private ChangeListsAction openRouteStep = null;
+    // TFE, 20261226: items are drawn later - only the last ones wanted until then (plan 5)
+    private int drawingCount = 0;
+    private boolean fitBoundsWanted = false;
     private String openRoute = null;
     private boolean isDrawingRoute = false;
     private int openRouteChangeCount = 0;
@@ -979,6 +982,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 gpxRoute.setName("New route" + (routes.size() + 1));
 
                 // TFE, 20261226: with undo - one step until drawing ends (plan 5)
+                // a route that is still drawn ends here - its last changes belong to its own step
+                execScript("myMap.editTools.stopDrawing();");
                 final GPXFile gpxFile = myGPXLineItems.get(0).getGPXFile();
                 startRouteStep(routeName, true, gpxFile, () -> gpxFile.getGPXRoutes().add(gpxRoute));
 
@@ -1201,6 +1206,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     public void setGPXWaypoints(final List<GPXMeasurable> lineItems, final boolean doFitBounds) {
 //        System.out.println("setGPXWaypoints Start: " + Instant.now());
         myGPXLineItems = lineItems;
+        final int drawing = ++drawingCount;
 
         if (isDisabled()) {
             return;
@@ -1235,11 +1241,19 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         // TFE, 20191230: avoid mess up when metadata is selected - nothing  todo after clearing
         if (CollectionUtils.isEmpty(myGPXLineItems) || myGPXLineItems.get(0).isGPXMetadata()) {
             // nothing more todo...
+            fitBoundsWanted = false;
             return;
         }
         
         // TFE, 20250624: make sure this is done after all the other aspects of setting up charts / viwers / maps for new waypoints.
+        fitBoundsWanted = fitBoundsWanted || doFitBounds;
         Platform.runLater(() -> {
+            if (drawing != drawingCount) {
+                // TFE, 20261226: something else is shown by now - otherwise everything is drawn twice (plan 5)
+                return;
+            }
+            final boolean fitBounds = fitBoundsWanted;
+            fitBoundsWanted = false;
             final List<List<GPXWaypoint>> masterList = new ArrayList<>();
             final boolean alwayShowFileWaypoints = GPXEditorPreferences.ALWAYS_SHOW_FILE_WAYPOINTS.getAsType();
 
@@ -1300,7 +1314,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
     //            setView(getCenter(), getZoom());
 
                 // use map.fitBounds to avoid calculation of center and zoom
-                execScript("setMapBounds(" + bounds[0] + ", " + bounds[1] + ", " + bounds[2] + ", " + bounds[3] + ", " + doFitBounds + ");");
+                execScript("setMapBounds(" + bounds[0] + ", " + bounds[1] + ", " + bounds[2] + ", " + bounds[3] + ", " + fitBounds + ");");
     //            System.out.println("setMapBounds done: " + (new Date()).getTime() + ", " + bounds[0] + ", " + bounds[2] + ", " + bounds[1] + ", " + bounds[3]);
             }
     //        System.out.println("setGPXWaypoints End:  " + Instant.now());
@@ -1738,7 +1752,8 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                 openRouteChangeCount == DoUndoManager.getInstance().changeCountProperty().get();
         final boolean isDrawing = isOpen && isDrawingRoute;
         
-        if (!positionsOf(gpxRoute.getGPXWaypoints()).equals(toPositions(latlongs))) {
+        // the line on the map might have fewer points than the route
+        if (!toPositions(latlongs).equals(shownRoutePositions.get(marker))) {
             if (isDrawing || (isOpen && VERTEX_DRAGEND.equals(event))) {
                 setPointsOfRoute(marker, gpxRoute, latlongs);
                 openRouteStep.setAfter(FileLists.of(gpxRoute.getGPXFile()));
@@ -1750,7 +1765,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             myGPXEditor.refillGPXWaypointList(false);
         }
         
-        if (isDrawing ? DRAWING_END.equals(event) : !VERTEX_NEW.equals(event)) {
+        if (marker.equals(openRoute) && (isDrawing ? DRAWING_END.equals(event) : !VERTEX_NEW.equals(event))) {
             openRouteStep = null;
         }
     }
@@ -1814,6 +1829,19 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         return latlongs.stream().map((t) -> new Position(t.getLatitude(), t.getLongitude())).toList();
     }
 
+    // at most this number of points (but always two), evenly distributed, with the first and the last one
+    private static List<GPXWaypoint> thinnedOut(final List<GPXWaypoint> gpxWaypoints, final int maxPoints) {
+        final int count = Math.max(maxPoints, 2);
+        if (gpxWaypoints.size() <= count) {
+            return gpxWaypoints;
+        }
+        final List<GPXWaypoint> result = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            result.add(gpxWaypoints.get((int) ((long) i * (gpxWaypoints.size() - 1) / (count - 1))));
+        }
+        return result;
+    }
+
     // points that can be selected on the map
     private void registerPointsOfRoute(final List<GPXWaypoint> gpxWaypoints) {
         for (GPXWaypoint gpxWaypoint : gpxWaypoints) {
@@ -1865,13 +1893,16 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             
             final List<GPXWaypoint> gpxWaypoints = new ArrayList<>(gpxRoute.getGPXWaypoints());
             if (gpxRoute.getParent() != null && !gpxWaypoints.isEmpty()) {
-                registerPointsOfRoute(gpxWaypoints);
-                showWaypointsOnMap(gpxWaypoints.stream().map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList(), gpxWaypoints, gpxWaypoints);
+                // each point of the line can be dragged - too many of them would block the map
+                final List<GPXWaypoint> linePoints = thinnedOut(gpxWaypoints, GPXEditorPreferences.MAX_WAYPOINTS_TO_SHOW.getAsType());
+                registerPointsOfRoute(linePoints);
+                showWaypointsOnMap(linePoints.stream().map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList(), gpxWaypoints, linePoints);
             }
         }
         flushMarkers();
     }
-        public void playbackItem(final GPXMeasurable item) {
+    
+    public void playbackItem(final GPXMeasurable item) {
         if (!item.isGPXTrack() && !item.isGPXTrackSegment()) {
             // nothing to do...
             return;

@@ -499,7 +499,8 @@ public class GPXWaypointView implements IPreferencesHolder {
         
         // TFE, 20180525: support copy, paste, cut on waypoints
         // can't use clipboard, since GPXWaypoints can't be serialized...
-        myTableView.addEventHandler(KeyEvent.KEY_PRESSED, (KeyEvent event) -> {
+        // TFE, 20261226: set instead of add - otherwise twice after Preferences -> Import (plan 5)
+        myTableView.setOnKeyPressed((KeyEvent event) -> {
             // any combination that removes entries
             if (UsefulKeyCodes.CNTRL_C.match(event) ||
                     UsefulKeyCodes.CNTRL_X.match(event) ||

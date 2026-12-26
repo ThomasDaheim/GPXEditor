@@ -794,7 +794,8 @@ public class GPXEditor implements Initializable {
     }
     
     private void initDoUndo() {
-        borderPane.addEventHandler(KeyEvent.KEY_PRESSED, (KeyEvent event) -> {
+        // TFE, 20261226: set instead of add - otherwise two undos per key after Preferences -> Import (plan 5)
+        borderPane.setOnKeyPressed((KeyEvent event) -> {
             if (UsefulKeyCodes.CNTRL_Z.match(event)) {
 //                System.out.println("UNDO pressed");
                 undoAction();
@@ -907,6 +908,10 @@ public class GPXEditor implements Initializable {
     }
     
     private void initGPXFileList () {
+        // TFE, 20261226: again after Preferences -> Import, the list itself stays - otherwise each selection is shown twice (plan 5)
+        if (gpxFileListSelectionListener != null) {
+            removeGPXFileListListener();
+        }
         gpxFileList = new GPXMeasurableView(gpxFileListXML, this);
         gpxFileList.prefHeightProperty().bind(topAnchorPane.heightProperty());
         gpxFileList.prefWidthProperty().bind(topAnchorPane.widthProperty());
@@ -1214,7 +1219,7 @@ public class GPXEditor implements Initializable {
         
         final List<ChangeListsAction> steps = listsBefore.stream().
                 filter((before) -> !before.isCurrent()).
-                map((before) -> new ChangeListsAction(action, this, itemCount, before, FileLists.of(before.getFile()))).toList();
+                map((before) -> new ChangeListsAction(action, this, itemCount, before, before.now())).toList();
         for (ChangeListsAction step : steps) {
             step.setRelated(steps.stream().filter((other) -> other != step).toList());
             // changes nothing, only the state of the action
@@ -1227,30 +1232,37 @@ public class GPXEditor implements Initializable {
     /**
      * Undo and redo of changed lists: sets them and shows them in the file list, in the list of waypoints and on the map.
      *
+     * @param from lists on the other side of the undo step
      * @param lists lists to set in their file
      * @param changedRoutes routes that have been changed on the map - if there are any, only they are redrawn there
      */
-    public void restoreLists(final FileLists lists, final List<GPXRoute> changedRoutes) {
+    public void restoreLists(final FileLists from, final FileLists lists, final List<GPXRoute> changedRoutes) {
         if (!Platform.isFxApplicationThread()) {
-            lists.restore();
+            lists.restore(from);
             return;
         }
         
-        removeGPXFileListListener();
         final List<GPXMeasurable> selected = gpxFileList.getSelectedGPXMeasurables();
-        // the selected items might have no file any more in a moment
-        gpxFileList.getSelectionModel().clearSelection();
-        gpxFileList.changeAndKeepExpanded(lists::restore);
-        gpxFileList.sort();
-        
-        // undo and redo work on the file of the selection - it has to stay in this file
-        List<GPXMeasurable> toSelect = selected.stream().filter(gpxFileList::isShown).toList();
-        if (toSelect.stream().noneMatch((t) -> lists.getFile().equals(t.getGPXFile()))) {
-            toSelect = List.of(lists.getFile());
+        final List<GPXMeasurable> toSelect = new ArrayList<>();
+        removeGPXFileListListener();
+        try {
+            // the selected items might have no file any more in a moment
+            gpxFileList.getSelectionModel().clearSelection();
+            gpxFileList.changeAndKeepExpanded(() -> lists.restore(from));
+            gpxFileList.sort();
+
+            selected.stream().filter(gpxFileList::isShown).forEach(toSelect::add);
+            if (toSelect.stream().noneMatch((t) -> lists.getFile().equals(t.getGPXFile()))) {
+                toSelect.clear();
+                toSelect.add(lists.getFile());
+            }
+            // the next undo or redo works on the file of the last selected item - it has to stay in this file
+            gpxFileList.selectItems(toSelect.stream().
+                    sorted(Comparator.comparing((t) -> lists.getFile().equals(t.getGPXFile()))).toList());
+            gpxFileList.refresh();
+        } finally {
+            addGPXFileListListener();
         }
-        gpxFileList.selectItems(toSelect);
-        gpxFileList.refresh();
-        addGPXFileListListener();
         
         // the rest of the map stays as it is - unless the selected item is gone
         final boolean onlyRoutes = !changedRoutes.isEmpty() && toSelect.equals(selected);
@@ -1317,16 +1329,19 @@ public class GPXEditor implements Initializable {
             items.stream().map(GPXEditor::fileOf).filter(Objects::nonNull).forEach(files::add);
         }
         
-        removeGPXFileListListener();
         final List<GPXMeasurable> inserted = new ArrayList<>();
-        changeLists(doRemove ? LineItemAction.MOVE_MEASURABLES : LineItemAction.INSERT_MEASURABLES, items.size(), files, 
-                () -> inserted.addAll(doInsertMeasureables(target, items, position, doRemove)));
-        
-        // TFE, 20190822: trigger re-sort manually
-        gpxFileList.getSelectionModel().clearSelection();
-        gpxFileList.sort(); 
-        gpxFileList.refresh();
-        addGPXFileListListener();
+        removeGPXFileListListener();
+        try {
+            changeLists(doRemove ? LineItemAction.MOVE_MEASURABLES : LineItemAction.INSERT_MEASURABLES, items.size(), files, 
+                    () -> inserted.addAll(doInsertMeasureables(target, items, position, doRemove)));
+
+            // TFE, 20190822: trigger re-sort manually
+            gpxFileList.getSelectionModel().clearSelection();
+            gpxFileList.sort(); 
+            gpxFileList.refresh();
+        } finally {
+            addGPXFileListListener();
+        }
         
         // TFE, 20261226: undo works on the file of the selection - so its the file that has been changed
         inserted.stream().
@@ -1851,12 +1866,27 @@ public class GPXEditor implements Initializable {
      */
     public void changeFileList(final Runnable change, final GPXFile toSelect) {
         removeGPXFileListListener();
-        gpxFileList.getSelectionModel().clearSelection();
-        change.run();
-        gpxFileList.refresh();
-        addGPXFileListListener();
+        try {
+            gpxFileList.getSelectionModel().clearSelection();
+            change.run();
+            gpxFileList.refresh();
+        } finally {
+            addGPXFileListListener();
+        }
         
         gpxFileList.selectItems(List.of(toSelect));
+    }
+    
+    /**
+     * Tells the user why a merge can't be redone.
+     *
+     * @param closedFiles files of the merge that aren't open any more
+     */
+    public void explainMissingFiles(final List<GPXFile> closedFiles) {
+        final String names = closedFiles.stream().map((t) -> "\"" + t.getName() + "\"").collect(Collectors.joining(", "));
+        // later: redo has to be completed first, the dialog would block it
+        Platform.runLater(() -> ShowAlerts.getInstance().showAlert(Alert.AlertType.INFORMATION, "Redo", "Merge can't be redone", 
+                names + (closedFiles.size() > 1 ? " are" : " is") + " closed. To merge the other files, select them and use Structure > Merge Files."));
     }
 
     public void mergeDeleteItems(final Event event, final MergeDeleteItems mergeOrDelete) {

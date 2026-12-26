@@ -371,6 +371,23 @@ public class MoveItemsUndoUiTest {
     }
 
     @Test
+    public void undoStaysInItsFileWithTwoFilesSelected(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile a = load(robot, controller, "a.gpx", "A");
+        final GPXFile b = load(robot, controller, "b.gpx", "B");
+        insert(robot, controller, b.getGPXTracks().get(0), b.getGPXTracks().get(1), GPXEditor.RelativePosition.ABOVE, true);
+        insert(robot, controller, a.getGPXTracks().get(0), a.getGPXTracks().get(1), GPXEditor.RelativePosition.ABOVE, true);
+        insert(robot, controller, a.getGPXRoutes().get(0), a.getGPXRoutes().get(1), GPXEditor.RelativePosition.ABOVE, true);
+
+        // the last one counts
+        select(robot, b, a);
+        undo(robot, controller);
+        undo(robot, controller);
+        Assertions.assertEquals(List.of("AT1", "AT2"), tracks(a));
+        Assertions.assertEquals(List.of("BT2", "BT1"), tracks(b));
+    }
+
+    @Test
     public void listAndMapFollow(final FxRobot robot) throws TimeoutException, IOException {
         final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
         final GPXFile a = load(robot, controller, "a.gpx", "A");

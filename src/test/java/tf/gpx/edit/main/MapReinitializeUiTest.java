@@ -27,9 +27,14 @@ package tf.gpx.edit.main;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import javafx.scene.Node;
+import javafx.event.Event;
+import javafx.event.EventType;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
@@ -40,6 +45,7 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
+import org.testfx.util.WaitForAsyncUtils;
 import tf.geo.map.Js;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
@@ -188,6 +194,69 @@ public class MapReinitializeUiTest {
             });
             newPage(robot, controller, manager);
         }
+    }
+
+    /**
+     * After the import a selection is shown once and a key works once - each new main window added its handlers to the
+     * ones of the window before (found with plan 5).
+     */
+    @Test
+    public void handlersWorkOnceAfterNewPage(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        newPage(robot, controller, manager);
+        final GPXFile file = loadTrack(robot, controller);
+        UndoTestSupport.select(robot, file.getGPXTracks().get(0));
+        MapTestSupport.waitFor("track on the map", () -> MapTestSupport.polylines() > 0);
+        Assertions.assertEquals(1, MapTestSupport.polylines());
+
+        press(robot, KeyCode.C);
+        press(robot, KeyCode.V);
+        Assertions.assertEquals(2, file.getGPXTracks().size(), "ctrl+v");
+        press(robot, KeyCode.V);
+        Assertions.assertEquals(3, file.getGPXTracks().size(), "ctrl+v");
+        press(robot, KeyCode.Z);
+        Assertions.assertEquals(2, file.getGPXTracks().size(), "ctrl+z");
+        press(robot, KeyCode.Y);
+        Assertions.assertEquals(3, file.getGPXTracks().size(), "ctrl+y");
+    }
+
+    /**
+     * Shown twice before the map has drawn it: on the map once (found with plan 5).
+     */
+    @Test
+    public void shownTwiceIsDrawnOnce(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadTrack(robot, controller);
+        robot.interact(() -> {
+            controller.showGPXWaypoints(new ArrayList<>(List.of(file)), true, true);
+            controller.showGPXWaypoints(new ArrayList<>(List.of(file)), true, false);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        MapTestSupport.waitFor("track on the map", () -> MapTestSupport.polylines() > 0);
+        Assertions.assertEquals(1, MapTestSupport.polylines());
+    }
+
+    private GPXFile loadTrack(final FxRobot robot, final GPXEditor controller) throws IOException {
+        return MapTestSupport.loadGpx(robot, controller, folder, "keys.gpx", """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <trk><name>T</name><trkseg><trkpt lat="47.0" lon="11.0"/><trkpt lat="47.1" lon="11.0"/><trkpt lat="47.2" lon="11.0"/></trkseg></trk>
+                </gpx>
+                """);
+    }
+
+    // ctrl + key in the list of files - GPXEditor copies instead of moving only while ctrl itself is pressed
+    private static void press(final FxRobot robot, final KeyCode key) {
+        robot.interact(() -> {
+            fire(robot, KeyEvent.KEY_PRESSED, KeyCode.CONTROL);
+            fire(robot, KeyEvent.KEY_PRESSED, key);
+            fire(robot, KeyEvent.KEY_RELEASED, KeyCode.CONTROL);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static void fire(final FxRobot robot, final EventType<KeyEvent> type, final KeyCode key) {
+        Event.fireEvent(UndoTestSupport.fileList(robot), new KeyEvent(type, "", "", key, false, true, false, false));
     }
 
     /**

@@ -42,11 +42,16 @@ import tf.gpx.edit.main.GPXEditor;
 public class MergeFilesAction extends GPXLineItemAction<GPXMeasurable> {
     // a file before the merge
     private record Original(FileLists lists, String name, int index) {
+        GPXFile file() {
+            return lists.getFile();
+        }
     }
 
     private final GPXMeasurableView myFileList;
     private final List<GPXFile> myFiles;
     private List<Original> myOriginals = List.of();
+    // same order as myOriginals
+    private List<FileLists> myMerged = List.of();
 
     /**
      * @param editor editor that shows the files
@@ -70,6 +75,21 @@ public class MergeFilesAction extends GPXLineItemAction<GPXMeasurable> {
         return myAction.toString() + " for " + myFiles.size() + " " + myAction.itemType();
     }
 
+    /**
+     * Redo needs all files - one of them might have been closed after undo.
+     *
+     * @return false if one of the files isn't open any more, the user gets a message
+     */
+    @Override
+    public boolean canDo() {
+        final List<GPXFile> closedFiles = myFiles.stream().filter((file) -> !myFileList.isOpen(file)).toList();
+        if (!closedFiles.isEmpty()) {
+            myEditor.explainMissingFiles(closedFiles);
+            return false;
+        }
+        return super.canDo();
+    }
+
     @Override
     public boolean doHook() {
         myOriginals = myFiles.stream().map((file) -> new Original(FileLists.of(file), file.getName(), myFileList.indexOf(file))).toList();
@@ -86,6 +106,7 @@ public class MergeFilesAction extends GPXLineItemAction<GPXMeasurable> {
             }
             myFileList.replaceGPXFile(myFiles.get(0));
         }, myFiles.get(0));
+        myMerged = myOriginals.stream().map((original) -> original.lists().now()).toList();
 
         return true;
     }
@@ -94,12 +115,14 @@ public class MergeFilesAction extends GPXLineItemAction<GPXMeasurable> {
     public boolean undoHook() {
         myEditor.changeFileList(() -> {
             // the merged file is the first one - it has to give back the items before the others take them
-            myOriginals.forEach((original) -> original.lists().restore());
+            for (int i = 0; i < myOriginals.size(); i++) {
+                myOriginals.get(i).lists().restore(myMerged.get(i));
+            }
             myFiles.get(0).restoreName(myOriginals.get(0).name());
             myFileList.replaceGPXFile(myFiles.get(0));
 
             myOriginals.stream().skip(1).sorted((first, second) -> Integer.compare(first.index(), second.index())).
-                    forEach((original) -> myFileList.insertGPXFile(original.index(), original.lists().getFile()));
+                    forEach((original) -> myFileList.insertGPXFile(original.index(), original.file()));
         }, myFiles.get(0));
 
         return true;

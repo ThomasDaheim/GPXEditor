@@ -29,7 +29,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.TextArea;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXMeasurable;
+import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXWaypoint;
 import static tf.gpx.edit.main.MapTestSupport.fx;
 import static tf.gpx.edit.main.MapTestSupport.loadGpx;
@@ -228,6 +232,53 @@ public class MergeFilesUndoUiTest {
         assertCounts(b, 1, 1, 0);
         assertCounts(c, 0, 0, 3);
         Assertions.assertEquals(2, points(a));
+    }
+
+    @Test
+    public void redoNeedsAllFiles(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile a = loadA(robot, controller, "a.gpx");
+        final GPXFile b = loadB(robot, controller);
+        final GPXFile c = loadC(robot, controller);
+        merge(robot, controller, a, b, c);
+        undo(robot, controller);
+        robot.interact(() -> {
+            // otherwise a dialog asks to save the changes
+            b.resetHasUnsavedChanges();
+            controller.closeFile(b);
+        });
+        select(robot, a);
+
+        robot.interact(() -> Assertions.assertFalse(controller.redoAction(), "redo"));
+        MapTestSupport.waitFor("message", () -> dialogs().size() == 1);
+        Assertions.assertEquals("Merge can't be redone", dialogs().get(0).getHeaderText());
+        Assertions.assertEquals("\"b.gpx\" is closed. To merge the other files, select them and use Structure > Merge Files.",
+                ((TextArea) dialogs().get(0).getExpandableContent()).getText());
+        robot.interact(() -> dialogs().forEach((dialog) -> dialog.getScene().getWindow().hide()));
+        Assertions.assertEquals(List.of(a, c), files(robot));
+        assertCounts(a, 2, 0, 0);
+        assertCounts(c, 0, 0, 3);
+    }
+
+    private static List<DialogPane> dialogs() {
+        return fx(() -> Window.getWindows().stream().filter(Window::isShowing)
+                .filter((window) -> window.getScene() != null && window.getScene().getRoot() instanceof DialogPane)
+                .map((window) -> (DialogPane) window.getScene().getRoot()).toList());
+    }
+
+    @Test
+    public void newTrackAfterMergeSurvivesUndo(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile a = loadA(robot, controller, "a.gpx");
+        final GPXFile b = loadB(robot, controller);
+        merge(robot, controller, a, b);
+        // "New... Track" has no undo step
+        final GPXTrack added = new GPXTrack(a);
+        robot.interact(() -> a.getGPXTracks().add(added));
+        undo(robot, controller);
+        assertCounts(a, 3, 0, 0);
+        assertCounts(b, 1, 1, 0);
+        Assertions.assertTrue(a.getGPXTracks().contains(added));
     }
 
     @Test
