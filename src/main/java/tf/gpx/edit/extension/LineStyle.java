@@ -149,9 +149,10 @@ public class LineStyle {
         myDashes = Optional.of(dashes);
     }
     
+    // TFE, 20261226: a copy to work on, e.g. in the dialog - it must not write into the extension of the item (plan 5)
     public LineStyle(final LineStyle lineStyle) {
-        myItem = lineStyle.getItem();
-        myExtension = myItem.getExtension();
+        myItem = null;
+        myExtension = null;
         myColorAttribute = lineStyle.getColorAttribute();
         
         myColor = Optional.of(lineStyle.getColor());
@@ -164,10 +165,6 @@ public class LineStyle {
     }
 
     public static final LineStyle DEFAULT_LINESTYLE = new LineStyle(DEFAULT_COLOR, DEFAULT_OPACITY, DEFAULT_WIDTH, DEFAULT_PATTERN, DEFAULT_LINECAP, DEFAULT_DASHES);
-    
-    private IStylableItem getItem() {
-        return myItem;
-    }
     
     private KnownExtensionAttributes.KnownAttribute getColorAttribute() {
         return myColorAttribute;

@@ -54,7 +54,9 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
         UPDATE_METADATA,
         UPDATE_WAYPOINTS,
         // new action for smoothing tracks / routes
-        SMOOTH_WAYPOINTS;
+        SMOOTH_WAYPOINTS,
+        // TFE, 20261226: plan 5
+        UPDATE_LINESTYLE;
         
         @Override
         public String toString() {
@@ -68,6 +70,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case UPDATE_WAYPOINTS:
                 case SMOOTH_WAYPOINTS:
                     return "Update";
+                case UPDATE_LINESTYLE:
+                    return "Update line style";
                 case CONVERT_MEASURABLES:
                     return "Convert";
                 case INVERT_MEASURABLES:
@@ -99,6 +103,7 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case CONVERT_MEASURABLES:
                 case INVERT_MEASURABLES:
                 case SPLIT_MEASURABLES:
+                case UPDATE_LINESTYLE:
                     return "measurables";
                 case MERGE_DELETE_TRACKSEGMENTS:
                     return "track segments";

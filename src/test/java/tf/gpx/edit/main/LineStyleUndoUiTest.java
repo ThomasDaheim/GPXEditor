@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2014ff Thomas Feuster
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. The name of the author may not be used to endorse or promote products
+ *    derived from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+package tf.gpx.edit.main;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.TimeoutException;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.framework.junit5.Stop;
+import org.testfx.util.WaitForAsyncUtils;
+import tf.gpx.edit.extension.GarminColor;
+import tf.gpx.edit.extension.LineStyle;
+import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.items.GPXTrack;
+import static tf.gpx.edit.main.MapTestSupport.jsString;
+import static tf.gpx.edit.main.MapTestSupport.loadGpx;
+import static tf.gpx.edit.main.MapTestSupport.polylines;
+import static tf.gpx.edit.main.MapTestSupport.waitFor;
+
+/**
+ * "Line style..." can be undone, list and map show the old style again (plan 5, task 4).
+ */
+@Tag("UI")
+@ExtendWith(ApplicationExtension.class)
+public class LineStyleUndoUiTest {
+    private static final String GPX = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk><name>NAME</name><trkseg>
+                <trkpt lat="47.000" lon="11.000"/>
+                <trkpt lat="47.001" lon="11.000"/>
+              </trkseg></trk>
+            </gpx>
+            """;
+
+    private GPXEditorManager manager;
+
+    @TempDir
+    Path folder;
+
+    @Start
+    public void start(final Stage stage) {
+        UiTestSupport.preparePreferences();
+        manager = UiTestSupport.start(stage);
+    }
+
+    @Stop
+    public void stop() {
+        UiTestSupport.reset(manager);
+    }
+
+    // "color width" of the only line on the map
+    private static String shownStyle() {
+        return jsString("(function() { var r; myMap.eachLayer(function(l) { if (l instanceof L.Polyline && !(l instanceof L.Polygon)) { r = l; } });"
+                + " return r.options.color + ' ' + r.options.weight; })()");
+    }
+
+    // what the dialog does: changes a copy of the style of the first item
+    private static void changeStyle(final FxRobot robot, final GPXEditor controller, final GPXTrack track) {
+        robot.interact(() -> {
+            final LineStyle style = new LineStyle(track.getLineStyle());
+            style.setColor(GarminColor.Blue);
+            style.setWidth(7.0);
+            controller.updateLineStyle(style);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    @Test
+    public void undoRestoresLineOnMap(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "style.gpx", GPX);
+        final GPXTrack track = file.getGPXTracks().get(0);
+        UndoTestSupport.select(robot, track);
+        waitFor("line on the map", () -> polylines() == 1);
+        final String before = shownStyle();
+        Assertions.assertEquals(GarminColor.Red.getJSColor() + " 2", before);
+
+        changeStyle(robot, controller, track);
+        Assertions.assertEquals(GarminColor.Blue.getJSColor() + " 7", shownStyle());
+
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(before, shownStyle());
+        Assertions.assertEquals(GarminColor.Red, track.getLineStyle().getColor());
+
+        UndoTestSupport.redo(robot, controller);
+        Assertions.assertEquals(GarminColor.Blue.getJSColor() + " 7", shownStyle());
+    }
+
+    @Test
+    public void oneStepPerFile(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXTrack first = loadGpx(robot, controller, folder, "a.gpx", GPX).getGPXTracks().get(0);
+        final GPXTrack second = loadGpx(robot, controller, folder, "b.gpx", GPX).getGPXTracks().get(0);
+        UndoTestSupport.select(robot, first, second);
+        changeStyle(robot, controller, first);
+        Assertions.assertEquals(GarminColor.Blue, second.getLineStyle().getColor());
+
+        UndoTestSupport.select(robot, second);
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(GarminColor.Blue, first.getLineStyle().getColor());
+        Assertions.assertEquals(GarminColor.Red, second.getLineStyle().getColor());
+
+        UndoTestSupport.select(robot, first);
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(GarminColor.Red, first.getLineStyle().getColor());
+    }
+}

@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -115,6 +116,7 @@ import tf.gpx.edit.actions.MergeDeleteTracksAction;
 import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.actions.UpdateLineItemInformationAction;
+import tf.gpx.edit.actions.UpdateLineStyleAction;
 import tf.gpx.edit.actions.UpdateMetadataAction;
 import tf.gpx.edit.actions.UpdateWaypointInformationAction;
 import tf.gpx.edit.actions.UpdateWaypointLatLonElevAction;
@@ -1157,22 +1159,30 @@ public class GPXEditor implements Initializable {
     }
 
     public void updateLineStyle(final LineStyle lineStyle) {
-        // update linestyles and map
-        for (TreeItem<GPXMeasurable> selectedItem : gpxFileList.getSelectionModel().getSelectedItems()) {
-            final GPXMeasurable selectedGPXItem = selectedItem.getValue();
-
-            if (selectedGPXItem.isGPXTrack() || 
-                    selectedGPXItem.isGPXRoute()) {
-                selectedGPXItem.getLineStyle().setColor(lineStyle.getColor());
-                selectedGPXItem.getLineStyle().setWidth(lineStyle.getWidth());
-                selectedGPXItem.getLineStyle().setOpacity(lineStyle.getOpacity());
-                selectedGPXItem.getLineStyle().setLinecap(lineStyle.getLinecap());
-
-                GPXTrackviewer.getInstance().updateLineStyle(selectedGPXItem);
-            }
+        // TFE, 20261226: with undo - one step per file (plan 5)
+        final Map<GPXFile, List<GPXMeasurable>> itemsOfFiles = gpxFileList.getSelectionModel().getSelectedItems().stream().
+                map(TreeItem::getValue).
+                filter((t) -> t.isGPXTrack() || t.isGPXRoute()).
+                collect(Collectors.groupingBy(GPXMeasurable::getGPXFile, LinkedHashMap::new, Collectors.toList()));
+        itemsOfFiles.forEach((file, items) -> {
+            final IDoUndoAction updateAction = new UpdateLineStyleAction(this, items, lineStyle);
+            updateAction.doAction();
+            
+            addDoneAction(updateAction, file.getUndoKey());
+        });
+    }
+    
+    /**
+     * Shows the changed line style of these items in the file list, on the map and in the charts.
+     *
+     * @param items tracks and routes
+     */
+    public void showLineStyle(final List<GPXMeasurable> items) {
+        if (!Platform.isFxApplicationThread()) {
+            return;
         }
 
-        // refresh TrackMap
+        items.forEach(GPXTrackviewer.getInstance()::updateLineStyle);
         refreshGPXFileList();
     }
     

@@ -86,6 +86,33 @@ public class ExtensionCloner {
         return clone;
     }
     
+    /**
+     * Copy of the extension data with own nodes: later changes of the extension don't change the copy and vice versa.
+     *
+     * @param ext extension, stays unchanged
+     * @return copy of its data, null if it has none
+     */
+    public HashMap<String, Object> copyOfExtensionData(final Extension ext) {
+        final HashMap<String, Object> extMap = ext.getExtensionData();
+        if (extMap == null) {
+            return null;
+        }
+        
+        final HashMap<String, Object> result = new HashMap<>();
+        extMap.forEach((key, value) -> {
+            if (value instanceof NodeList nodeList) {
+                result.put(key, deepClone(nodeList));
+            } else if (value instanceof DefaultExtensionHolder holder) {
+                result.put(key, new DefaultExtensionHolder(deepClone(holder.getNodeList())));
+            } else if (value instanceof DummyExtensionHolder holder) {
+                result.put(key, new DummyExtensionHolder(deepClone(holder.getNodeList())));
+            } else {
+                result.put(key, cloner.deepClone(value));
+            }
+        });
+        return result;
+    }
+    
     private NodeList deepClone(final NodeList nodeList) {
         if (nodeList != null && 
                 nodeList.getLength() > 0 && 

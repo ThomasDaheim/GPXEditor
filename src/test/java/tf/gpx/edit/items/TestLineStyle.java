@@ -84,6 +84,22 @@ public class TestLineStyle {
         Assertions.assertEquals(5.0, new GPXFile(gpx.toFile()).getGPXTracks().get(0).getLineStyle().getWidth(), 0.01);
     }
 
+    // finding of plan 5: the copy changed by the dialog wrote into the extension of the track before "Save LineStyle" was undoable
+    @Test
+    public void copyIsIndependentOfItem() {
+        final GPXTrack track = new GPXFile(new File("src/test/resources/test2.gpx")).getGPXTracks().get(0);
+        final LineStyle copy = new LineStyle(track.getLineStyle());
+        Assertions.assertEquals(GarminColor.Cyan, copy.getColor());
+
+        copy.setColor(GarminColor.Blue);
+        copy.setWidth(7.0);
+
+        Assertions.assertEquals(GarminColor.Blue, copy.getColor());
+        Assertions.assertEquals(7.0, copy.getWidth());
+        track.getLineStyle().reset();
+        testIsDefaultExceptColor(track.getLineStyle(), GarminColor.Cyan);
+    }
+
     @Test
     public void testDEFAULT_LINESTYLE() {
           testIsDefaultExceptColor(LineStyle.DEFAULT_LINESTYLE, LineStyle.DEFAULT_COLOR);
