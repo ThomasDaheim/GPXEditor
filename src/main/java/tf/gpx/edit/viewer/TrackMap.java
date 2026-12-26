@@ -1437,9 +1437,21 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                         gpxWaypoint,
                         gpxWaypoint.getTooltip(),
                         MarkerManager.pngIcon(MarkerManager.getInstance().getMarkerForWaypoint(gpxWaypoint), MarkerManager.DEFAULT_ICON_SIZE));
+            } else {
+                // TFE, 20261226: position might have changed - drag, smooth, match to path and their undo (plan 5)
+                relocateMarkerOf(trackWaypoints, gpxWaypoint);
+                relocateMarkerOf(routeWaypoints, gpxWaypoint);
+                relocateMarkerOf(markers, gpxWaypoint);
             }
         }
+        redrawLinesOf(gpxWaypoints);
         flushMarkers();
+    }
+    private void relocateMarkerOf(final BidiMap<String, GPXWaypoint> waypoints, final GPXWaypoint gpxWaypoint) {
+        final String marker = waypoints.getKey(gpxWaypoint);
+        if (marker != null) {
+            relocateMarker(marker, gpxWaypoint, "");
+        }
     }
 
     public void setSelectedGPXWaypoints(final List<GPXWaypoint> gpxWaypoints, final Boolean highlightIfHidden, final Boolean useLineMarker, final boolean panTo) {
@@ -1658,32 +1670,23 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             return;
         }
         
-        waypoint.setLatitude(newLatLong.getLatitude());
-        waypoint.setLongitude(newLatLong.getLongitude());
-
-        // TFE, 20261202: marker, line and start / end markers follow the waypoint (plan 3b)
-        relocateMarker(marker, waypoint, waypoint.isGPXFileWaypoint() ? waypoint.getTooltip() : "");
-        redrawLineOf(waypoint);
-        if (markers.containsValue(waypoint)) {
-            relocateMarker(markers.getKey(waypoint), waypoint, "");
-        }
-        flushMarkers();
-
-        //refresh fileWaypointsCount list without refreshing map...
-        myGPXEditor.refresh();
+        // TFE, 20261226: with undo - marker, line and start / end markers follow in updateGPXWaypoints (plan 5)
+        myGPXEditor.updateWaypointLatLonElev(List.of(waypoint), 
+                List.of(new LatLonElev(newLatLong.getLatitude(), newLatLong.getLongitude(), waypoint.getElevation())));
     }
 
-    // TFE, 20261202: the shown line with the waypoint as one of its points is sent again - with the new position (plan 3b)
-    private void redrawLineOf(final GPXWaypoint gpxWaypoint) {
-        final LinePoint linePoint = linePoint(gpxWaypoint);
-        if (linePoint == null || !trackSegments.containsKey(linePoint.trackId())) {
-            // only track points can be dragged
-            return;
+    // TFE, 20261202: the shown lines with these waypoints among their points are sent again - with the new positions (plan 3b)
+    // TFE, 20261226: once per line, also if all points of a track have been changed (plan 5)
+    private void redrawLinesOf(final List<GPXWaypoint> gpxWaypoints) {
+        final Set<GPXLineItem> changedLines = gpxWaypoints.stream().map((t) -> t.<GPXLineItem>getParent()).collect(Collectors.toSet());
+        for (Map.Entry<String, GPXTrackSegment> entry : trackSegments.entrySet()) {
+            if (changedLines.contains(entry.getValue())) {
+                final GPXTrack gpxTrack = entry.getValue().getParent();
+                final List<LatLonElev> positions = shownLinePoints.get(entry.getKey()).stream().
+                        map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList();
+                addTrack(entry.getKey(), positions, gpxTrack.getLineStyle(), gpxTrack.getName());
+            }
         }
-        final GPXTrack gpxTrack = trackSegments.get(linePoint.trackId()).getParent();
-        final List<LatLonElev> positions = shownLinePoints.get(linePoint.trackId()).stream().
-                map((t) -> new LatLonElev(t.getLatitude(), t.getLongitude())).toList();
-        addTrack(linePoint.trackId(), positions, gpxTrack.getLineStyle(), gpxTrack.getName());
     }
 
     public void updateGPXRoute(final String marker, final List<LatLonElev> latlongs) {
