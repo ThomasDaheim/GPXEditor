@@ -468,8 +468,4 @@ public class GPXFileHelper {
             }
         }
     }
-    
-    public static String getNameForGPXFile(final GPXFile gpxfile) {
-        return gpxfile.getGPXFile().getPath() + gpxfile.getGPXFile().getName();
-    }
 }

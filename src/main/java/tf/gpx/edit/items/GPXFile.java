@@ -38,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -67,6 +68,8 @@ public class GPXFile extends GPXMeasurable {
             DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaLocation() + " " +
             DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaLocation();
 
+    // TFE, 20261226: undo history belongs to the file, not to its name
+    private final String undoKey = UUID.randomUUID().toString();
     private String myGPXFilePath;
     private String myGPXFileName;
     private GPX myGPX;
@@ -323,6 +326,15 @@ public class GPXFile extends GPXMeasurable {
         }
     }
     
+    /**
+     * Key of this file in the undo history - stays the same when the file is renamed or saved under another name.
+     *
+     * @return key, different for each instance
+     */
+    public String getUndoKey() {
+        return undoKey;
+    }
+
     @Override
     public String getName() {
         return myGPXFileName;

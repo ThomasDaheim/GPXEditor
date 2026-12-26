@@ -1,0 +1,112 @@
+/*
+ * Copyright (c) 2014ff Thomas Feuster
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. The name of the author may not be used to endorse or promote products
+ *    derived from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+package tf.gpx.edit.main;
+
+import java.util.List;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeTableView;
+import org.junit.jupiter.api.Assertions;
+import org.testfx.api.FxRobot;
+import org.testfx.util.WaitForAsyncUtils;
+import tf.gpx.edit.items.GPXMeasurable;
+
+/**
+ * Helpers for the UI tests of undo and redo (plan 5): selecting items of the file list, undo and redo as with ctrl+z and ctrl+y.
+ */
+final class UndoTestSupport {
+    private UndoTestSupport() {
+    }
+
+    /**
+     * @param robot robot of TestFX
+     * @return the list of files with their tracks and routes
+     */
+    static TreeTableView<GPXMeasurable> fileList(final FxRobot robot) {
+        return robot.lookup("#gpxFileListXML").query();
+    }
+
+    /**
+     * Selects exactly these items in the file list - their parents are expanded.
+     *
+     * @param robot robot of TestFX
+     * @param items items to select in this order
+     */
+    static void select(final FxRobot robot, final GPXMeasurable... items) {
+        robot.interact(() -> {
+            final TreeTableView<GPXMeasurable> fileList = fileList(robot);
+            final List<TreeItem<GPXMeasurable>> treeItems = List.of(items).stream().map((item) -> find(fileList.getRoot(), item)).toList();
+            treeItems.forEach((treeItem) -> {
+                for (TreeItem<GPXMeasurable> parent = treeItem.getParent(); parent != null; parent = parent.getParent()) {
+                    parent.setExpanded(true);
+                }
+            });
+            fileList.getSelectionModel().clearSelection();
+            treeItems.forEach((treeItem) -> fileList.getSelectionModel().select(treeItem));
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static TreeItem<GPXMeasurable> find(final TreeItem<GPXMeasurable> root, final GPXMeasurable item) {
+        final TreeItem<GPXMeasurable> result = findOrNull(root, item);
+        Assertions.assertNotNull(result, "not in the file list: " + item);
+        return result;
+    }
+
+    private static TreeItem<GPXMeasurable> findOrNull(final TreeItem<GPXMeasurable> root, final GPXMeasurable item) {
+        if (root.getValue() == item) {
+            return root;
+        }
+        for (TreeItem<GPXMeasurable> child : root.getChildren()) {
+            final TreeItem<GPXMeasurable> result = findOrNull(child, item);
+            if (result != null) {
+                return result;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Undo for the selected file - fails if there is nothing to undo.
+     *
+     * @param robot robot of TestFX
+     * @param controller controller of the main window
+     */
+    static void undo(final FxRobot robot, final GPXEditor controller) {
+        robot.interact(() -> Assertions.assertTrue(controller.undoAction(), "undo"));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    /**
+     * Redo for the selected file - fails if there is nothing to redo.
+     *
+     * @param robot robot of TestFX
+     * @param controller controller of the main window
+     */
+    static void redo(final FxRobot robot, final GPXEditor controller) {
+        robot.interact(() -> Assertions.assertTrue(controller.redoAction(), "redo"));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+}

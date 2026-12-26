@@ -798,29 +798,29 @@ public class GPXEditor implements Initializable {
 
         // all changes in do/undo stack might change the status bar
         DoUndoManager.getInstance().changeCountProperty().addListener((ov, oldValue, newValue) -> {
-            StatusBar.getInstance().setStatusFromFile(getCurrentGPXFileName());
+            StatusBar.getInstance().setStatusFromFile(getCurrentUndoKey());
         });
     }
     public boolean undoAction() {
-        final String gpxFileName = getCurrentGPXFileName();
-        if (gpxFileName == null) {
+        final String undoKey = getCurrentUndoKey();
+        if (undoKey == null) {
             return false;
         }
         
-        if (DoUndoManager.getInstance().canUndo(gpxFileName)) {
-            return DoUndoManager.getInstance().singleUndo(gpxFileName);
+        if (DoUndoManager.getInstance().canUndo(undoKey)) {
+            return DoUndoManager.getInstance().singleUndo(undoKey);
         } else {
             return false;
         }
     }
     public boolean redoAction() {
-        final String gpxFileName = getCurrentGPXFileName();
-        if (gpxFileName == null) {
+        final String undoKey = getCurrentUndoKey();
+        if (undoKey == null) {
             return false;
         }
         
-        if (DoUndoManager.getInstance().canDo(gpxFileName)) {
-            return DoUndoManager.getInstance().singleDo(gpxFileName);
+        if (DoUndoManager.getInstance().canDo(undoKey)) {
+            return DoUndoManager.getInstance().singleDo(undoKey);
         } else {
             return false;
         }
@@ -972,7 +972,7 @@ public class GPXEditor implements Initializable {
             }
             
             // TFE, 20200427: update do/undo info in status bar as well
-            StatusBar.getInstance().setStatusFromFile(getCurrentGPXFileName());
+            StatusBar.getInstance().setStatusFromFile(getCurrentUndoKey());
         };
         gpxFileList.getSelectionModel().getSelectedItems().addListener(gpxFileListSelectionListener);
     }
@@ -1042,13 +1042,14 @@ public class GPXEditor implements Initializable {
         StatusBar.getInstance().setStatusFromWaypoints(gpxWaypoints.getSelectionModel().getSelectedItems());
     }
     
-    public String getCurrentGPXFileName() {
+    // TFE, 20261226: key of the undo history - belongs to the file itself, not to its name
+    private String getCurrentUndoKey() {
         if (gpxFileList.getSelectionModel().getSelectedItem() != null) {
-            return GPXFileHelper.getNameForGPXFile(gpxFileList.getSelectionModel().getSelectedItem().getValue().getGPXFile());
+            return gpxFileList.getSelectionModel().getSelectedItem().getValue().getGPXFile().getUndoKey();
         } else {
             // nothing selected - use first file if any
             if (!gpxFileList.getRoot().getChildren().isEmpty()) {
-                return GPXFileHelper.getNameForGPXFile(ObjectsHelper.uncheckedCast(gpxFileList.getRoot().getChildren().get(0).getValue()));
+                return gpxFileList.getRoot().getChildren().get(0).getValue().getGPXFile().getUndoKey();
             } else {
                 return null;
             }
@@ -1068,7 +1069,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction deleteAction = new DeleteWaypointsAction(this, wayPoints);
         deleteAction.doAction();
         
-        addDoneAction(deleteAction, GPXFileHelper.getNameForGPXFile(wayPoints.get(0).getGPXFile()));
+        addDoneAction(deleteAction, wayPoints.get(0).getGPXFile().getUndoKey());
     }
     
     public void insertWaypointsAtPosition(final GPXLineItem target, final List<GPXWaypoint> wayPoints, final RelativePosition position) {
@@ -1080,7 +1081,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction insertAction = new InsertWaypointsAction(this, target, wayPoints, position);
         insertAction.doAction();
         
-        addDoneAction(insertAction, GPXFileHelper.getNameForGPXFile(target.getGPXFile()));
+        addDoneAction(insertAction, target.getGPXFile().getUndoKey());
     }
     
     public void updateSelectedWaypointsInformation(final UpdateInformation info, final Object newValue, final boolean doUndo) {
@@ -1108,7 +1109,7 @@ public class GPXEditor implements Initializable {
         updateAction.doAction();
         
         if (doUndo) {
-            addDoneAction(updateAction, GPXFileHelper.getNameForGPXFile(lineItems.get(0).getGPXFile()));
+            addDoneAction(updateAction, lineItems.get(0).getGPXFile().getUndoKey());
         }
     }
     
@@ -1121,7 +1122,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction updateAction = new UpdateWaypointInformationAction(this, waypoints, datapoint);
         updateAction.doAction();
         
-        addDoneAction(updateAction, GPXFileHelper.getNameForGPXFile(waypoints.get(0).getGPXFile()));
+        addDoneAction(updateAction, waypoints.get(0).getGPXFile().getUndoKey());
     }
     
     public void interpolateWaypointInformation(final List<GPXWaypoint> waypoints, final InterpolationParameter values) {
@@ -1133,7 +1134,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction updateAction = new InterpolateWaypointInformationAction(this, waypoints, values);
         updateAction.doAction();
         
-        addDoneAction(updateAction, GPXFileHelper.getNameForGPXFile(waypoints.get(0).getGPXFile()));
+        addDoneAction(updateAction, waypoints.get(0).getGPXFile().getUndoKey());
     }
     
     public void updateWaypointLatLonElev(final List<GPXWaypoint> waypoints, final List<LatLonElev> smoothed) {
@@ -1145,14 +1146,14 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction smoothAction = new UpdateWaypointLatLonElevAction(this, waypoints, smoothed);
         smoothAction.doAction();
         
-        addDoneAction(smoothAction, GPXFileHelper.getNameForGPXFile(waypoints.get(0).getGPXFile()));
+        addDoneAction(smoothAction, waypoints.get(0).getGPXFile().getUndoKey());
     }
     
     public void setMetadataInformation(final GPXFile file, final Metadata metadata) {
         final IDoUndoAction updateAction = new UpdateMetadataAction(this, file, metadata);
         updateAction.doAction();
         
-        addDoneAction(updateAction, GPXFileHelper.getNameForGPXFile(file));
+        addDoneAction(updateAction, file.getUndoKey());
     }
 
     public void updateLineStyle(final LineStyle lineStyle) {
@@ -1531,7 +1532,7 @@ public class GPXEditor implements Initializable {
         gpxFileList.removeGPXFile(item.getGPXFile());
         
         // TFE, 20200427: throw away do/undo list for file
-        DoUndoManager.getInstance().clear(GPXFileHelper.getNameForGPXFile(item.getGPXFile()));
+        DoUndoManager.getInstance().clear(item.getGPXFile().getUndoKey());
         
         // TFE, 20180111: horrible performance for large gpx files if listener on selection is active
         removeGPXFileListListener();
@@ -1629,7 +1630,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction invertAction = new InvertMeasurablesAction(this, GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables()));
         invertAction.doAction();
         
-        addDoneAction(invertAction, getCurrentGPXFileName());
+        addDoneAction(invertAction, getCurrentUndoKey());
     }
     
     public void convertItems(final Event event) {
@@ -1641,7 +1642,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction convertAction = new ConvertMeasurableAction(this, GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables()));
         convertAction.doAction();
         
-        addDoneAction(convertAction, getCurrentGPXFileName());
+        addDoneAction(convertAction, getCurrentUndoKey());
     }
     
     public void playbackItem(final Event event) {
@@ -1750,7 +1751,7 @@ public class GPXEditor implements Initializable {
         startAction();
         
         for (GPXFile gpxFile : gpxFiles) {
-            final String currentGPXFileName = GPXFileHelper.getNameForGPXFile(gpxFile);
+            final String undoKey = gpxFile.getUndoKey();
             // merge / delete track segments first
             // segments might be selected without their tracks
             List<GPXTrack> gpxTracks = GPXStructureHelper.getInstance().uniqueGPXTracksFromGPXTrackSegements(gpxFile, gpxFileList.getSelectionModel().getSelectedItems());
@@ -1768,7 +1769,7 @@ public class GPXEditor implements Initializable {
                 if (!gpxTrackSegments.isEmpty()) {
                     final IDoUndoAction action = new MergeDeleteTrackSegmentsAction(this, mergeOrDelete, gpxTrack, gpxTrackSegments);
                     action.doAction();
-                    addDoneAction(action, currentGPXFileName);
+                    addDoneAction(action, undoKey);
                 }
 
 //                if (MergeDeleteItems.MERGE.equals(mergeOrDelete)) {
@@ -1793,7 +1794,7 @@ public class GPXEditor implements Initializable {
             if (!gpxTracks.isEmpty()) {
                 final IDoUndoAction action = new MergeDeleteTracksAction(this, mergeOrDelete, gpxFile, gpxTracks);
                 action.doAction();
-                addDoneAction(action, currentGPXFileName);
+                addDoneAction(action, undoKey);
             }
 
             final List<GPXRoute> gpxRoutes = selectedItems.stream().
@@ -1807,7 +1808,7 @@ public class GPXEditor implements Initializable {
             if (!gpxRoutes.isEmpty()) {
                 final IDoUndoAction action = new MergeDeleteRoutesAction(this, mergeOrDelete, gpxFile, gpxRoutes);
                 action.doAction();
-                addDoneAction(action, currentGPXFileName);
+                addDoneAction(action, undoKey);
             }
             
             // TFE, 2020407: handle metadata as well here
@@ -1821,7 +1822,7 @@ public class GPXEditor implements Initializable {
             if (!gpxMetadata.isEmpty()) {
                 final IDoUndoAction action = new MergeDeleteMetadataAction(this, mergeOrDelete, gpxFile);
                 action.doAction();
-                addDoneAction(action, currentGPXFileName);
+                addDoneAction(action, undoKey);
             }
         }
         
@@ -1855,14 +1856,14 @@ public class GPXEditor implements Initializable {
        
         // iterate over selected items
         final List<GPXMeasurable> selectedItems = gpxFileList.getSelectedGPXMeasurables();
-        final String gpxFileName = getCurrentGPXFileName();
+        final String undoKey = getCurrentUndoKey();
         // clear selection to avoid listener updates on adding potentially many new items...
         gpxFileList.getSelectionModel().clearSelection();
 
         final IDoUndoAction splitAction = new SplitMeasurablesAction(this, selectedItems, splitValue);
         splitAction.doAction();
         
-        addDoneAction(splitAction, gpxFileName);
+        addDoneAction(splitAction, undoKey);
     }
 
     private void preferences(final Event event) {
@@ -2084,7 +2085,7 @@ public class GPXEditor implements Initializable {
         final IDoUndoAction invertAction = new InvertSelectedWaypointsAction(this, gpxWaypoints.getItems(), gpxWaypoints.getSelectionModel());
         invertAction.doAction();
         
-        addDoneAction(invertAction, getCurrentGPXFileName());
+        addDoneAction(invertAction, getCurrentUndoKey());
     }
 
     public void createRouteFromSelectedWaypoints() {
@@ -2344,10 +2345,10 @@ public class GPXEditor implements Initializable {
     
     private String actionKey(final String ... key) {
         if (key == null) {
-            return getCurrentGPXFileName();
+            return getCurrentUndoKey();
         }
         if (key.length != 1 || key[0] == null || key[0].isEmpty()) {
-            return getCurrentGPXFileName();
+            return getCurrentUndoKey();
         }
         
         return key[0];

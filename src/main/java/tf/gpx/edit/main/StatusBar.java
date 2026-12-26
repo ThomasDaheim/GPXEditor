@@ -369,19 +369,19 @@ public class StatusBar extends HBox implements ITaskExecutionConsumer {
         }
     }
     
-    public void setStatusFromFile(final String file) {
+    public void setStatusFromFile(final String undoKey) {
         if (!Platform.isFxApplicationThread()) {
             return;
         }
         
         // This can happen! e.g. when deleting the selected line item...
-        if (file != null) {
+        if (undoKey != null) {
             // check canDo() / can Undo() for current gpxfile
-            myUndoButton.setDisable(!DoUndoManager.getInstance().canUndo(file));
-            myUndoButton.setTooltip(new Tooltip(DoUndoManager.getInstance().getUndoActionDescription(file)));
+            myUndoButton.setDisable(!DoUndoManager.getInstance().canUndo(undoKey));
+            myUndoButton.setTooltip(new Tooltip(DoUndoManager.getInstance().getUndoActionDescription(undoKey)));
             
-            myRedoButton.setDisable(!DoUndoManager.getInstance().canDo(file));
-            myRedoButton.setTooltip(new Tooltip(DoUndoManager.getInstance().getDoActionDescription(file)));
+            myRedoButton.setDisable(!DoUndoManager.getInstance().canDo(undoKey));
+            myRedoButton.setTooltip(new Tooltip(DoUndoManager.getInstance().getDoActionDescription(undoKey)));
         } else {
             myUndoButton.setDisable(true);
             myUndoButton.setTooltip(null);
