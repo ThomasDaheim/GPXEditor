@@ -35,6 +35,7 @@ import javafx.collections.ListChangeListener;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
@@ -250,5 +251,48 @@ public class TestChangeLists extends GPXEditor {
 
         before.restore(before.now());
         Assertions.assertEquals(7, second.getGPXWaypoints().size());
+    }
+
+    // names and points of segments are part of the undo step (finding at the check of plan 5)
+    @Test
+    public void savedFileIsEqualAfterUndoOfMerge() throws IOException {
+        final String original = saved();
+        final GPXTrack first = file.getGPXTracks().get(0);
+        final GPXTrack second = file.getGPXTracks().get(1);
+        final GPXStructureHelper helper = GPXStructureHelper.getInstance();
+        final List<ChangeListsAction> steps = changeLists(GPXLineItemAction.LineItemAction.MERGE_DELETE_MEASURABLES, 6, List.of(file), first.getGPXTrackSegments(), () -> {
+            helper.mergeGPXTrackSegments(first, first.getGPXTrackSegments());
+            helper.mergeGPXTracks(file, List.of(second, first));
+            helper.mergeGPXRoutes(file, file.getGPXRoutes());
+        });
+        Assertions.assertEquals(1, steps.size());
+        Assertions.assertEquals("Merge or delete for 6 measurables", steps.get(0).getDescription());
+        Assertions.assertEquals(List.of(second), file.getGPXTracks());
+        Assertions.assertEquals(List.of(432, 364 + 758), second.getGPXTrackSegments().stream().map((segment) -> segment.getGPXWaypoints().size()).toList());
+        Assertions.assertEquals(14, file.getGPXRoutes().get(0).getGPXWaypoints().size());
+        final String merged = saved();
+
+        Assertions.assertTrue(steps.get(0).undoAction());
+        Assertions.assertEquals(original, saved());
+        Assertions.assertSame(first, first.getGPXTrackSegments().get(1).getParent());
+        Assertions.assertTrue(steps.get(0).doAction());
+        Assertions.assertEquals(merged, saved());
+    }
+
+    // renaming has no undo step: only the names changed by the step itself are set again
+    @Test
+    public void otherNamesAreLeftAlone() {
+        final GPXTrack first = file.getGPXTracks().get(0);
+        final GPXTrack second = file.getGPXTracks().get(1);
+        final String name = first.getName();
+        final FileLists before = FileLists.of(file);
+        first.setName("Merged Track");
+        Assertions.assertFalse(before.isCurrent());
+        final FileLists after = before.now();
+        second.setName("Tour");
+
+        before.restore(after);
+        Assertions.assertEquals(name, first.getName());
+        Assertions.assertEquals("Tour", second.getName());
     }
 }

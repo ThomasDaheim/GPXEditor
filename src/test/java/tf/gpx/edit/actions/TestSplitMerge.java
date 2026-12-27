@@ -31,9 +31,11 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import tf.gpx.edit.actions.GPXLineItemAction.LineItemAction;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXRoute;
+import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.main.GPXEditor;
 import tf.gpx.edit.values.SplitValue;
@@ -99,8 +101,9 @@ public class TestSplitMerge extends GPXEditor {
         Assertions.assertEquals(364, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints().size());
         Assertions.assertEquals(758, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(1).getGPXWaypoints().size());
         
-        final IDoUndoAction action = new MergeDeleteTrackSegmentsAction(this, GPXEditor.MergeDeleteItems.MERGE, gpxfile.getGPXTracks().get(0), gpxfile.getGPXTracks().get(0).getGPXTrackSegments());
-        action.doAction();
+        final GPXTrack track = gpxfile.getGPXTracks().get(0);
+        final IDoUndoAction action = changeLists(LineItemAction.MERGE_DELETE_TRACKSEGMENTS, 2, List.of(gpxfile), track.getGPXTrackSegments(), 
+                () -> GPXStructureHelper.getInstance().mergeGPXTrackSegments(track, track.getGPXTrackSegments())).get(0);
         
         Assertions.assertEquals(1, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().size());
         Assertions.assertEquals(364 + 758, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints().size());
@@ -121,8 +124,8 @@ public class TestSplitMerge extends GPXEditor {
         Assertions.assertEquals(7, gpxfile.getGPXRoutes().get(0).getGPXWaypoints().size());
         Assertions.assertEquals(7, gpxfile.getGPXRoutes().get(1).getGPXWaypoints().size());
         
-        final IDoUndoAction action = new MergeDeleteRoutesAction(this, GPXEditor.MergeDeleteItems.MERGE, gpxfile, gpxfile.getGPXRoutes());
-        action.doAction();
+        final IDoUndoAction action = changeLists(LineItemAction.MERGE_DELETE_ROUTES, 2, List.of(gpxfile), 
+                () -> GPXStructureHelper.getInstance().mergeGPXRoutes(gpxfile, gpxfile.getGPXRoutes())).get(0);
 
         Assertions.assertEquals(1, gpxfile.getGPXRoutes().size());
         Assertions.assertEquals(14, gpxfile.getGPXRoutes().get(0).getGPXWaypoints().size());
@@ -142,8 +145,8 @@ public class TestSplitMerge extends GPXEditor {
         Assertions.assertEquals(2, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().size());
         Assertions.assertEquals(1, gpxfile.getGPXTracks().get(1).getGPXTrackSegments().size());
         
-        final IDoUndoAction action = new MergeDeleteTracksAction(this, GPXEditor.MergeDeleteItems.MERGE, gpxfile, gpxfile.getGPXTracks());
-        action.doAction();
+        final IDoUndoAction action = changeLists(LineItemAction.MERGE_DELETE_TRACKS, 2, List.of(gpxfile), 
+                () -> GPXStructureHelper.getInstance().mergeGPXTracks(gpxfile, gpxfile.getGPXTracks())).get(0);
 
         Assertions.assertEquals(1, gpxfile.getGPXTracks().size());
         Assertions.assertEquals(3, gpxfile.getGPXTracks().get(0).getGPXTrackSegments().size());
@@ -201,8 +204,7 @@ public class TestSplitMerge extends GPXEditor {
         // only 36 new segments since "loss" of distance due to cutting into multiple items - no distance measured between end of on item and start of next
         Assertions.assertEquals(36, result.size());
         
-        final IDoUndoAction action = new MergeDeleteTrackSegmentsAction(this, GPXEditor.MergeDeleteItems.MERGE, gpxfile.getGPXTracks().get(0), result);
-        action.doAction();
+        GPXStructureHelper.getInstance().mergeGPXTrackSegments(gpxfile.getGPXTracks().get(0), result);
 
         Assertions.assertEquals(gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(1).getLength(), result.get(0).getLength(), 0.1);
         Assertions.assertEquals(gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(1).getCombinedGPXWaypoints(null).size(), result.get(0).getCombinedGPXWaypoints(null).size());
@@ -225,8 +227,7 @@ public class TestSplitMerge extends GPXEditor {
         final List<GPXRoute> merged = new ArrayList<>();
         merged.add(new GPXRoute(gpxfile));
         
-        final IDoUndoAction action = new MergeDeleteRoutesAction(this, GPXEditor.MergeDeleteItems.MERGE, gpxfile, result);
-        action.doAction();
+        GPXStructureHelper.getInstance().mergeGPXRoutes(gpxfile, result);
 
         Assertions.assertEquals(gpxfile.getGPXRoutes().get(0).getLength(), result.get(0).getLength(), 0.1);
         Assertions.assertEquals(gpxfile.getGPXRoutes().get(0).getCombinedGPXWaypoints(null).size(), result.get(0).getCombinedGPXWaypoints(null).size());

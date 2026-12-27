@@ -32,6 +32,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1267,7 +1268,8 @@ public class GPXMeasurableView implements IPreferencesHolder {
     }
 
     /**
-     * Changes the lists of files. Setting a list creates new tree items for its content - they are expanded as before.
+     * Changes the lists of files. Setting a list creates new tree items for its content - they are expanded as before and
+     * at their old place: new tree items come last, so tracks would be below the routes.
      *
      * @param change what to do
      */
@@ -1279,11 +1281,22 @@ public class GPXMeasurableView implements IPreferencesHolder {
             }
         });
         change.run();
+        getRoot().getChildren().forEach(GPXMeasurableView::restoreOrder);
         forEachTreeItem(getRoot(), (treeItem) -> {
             if (expanded.contains(treeItem.getValue())) {
                 treeItem.setExpanded(true);
             }
         });
+    }
+    // meta data, tracks, routes
+    private static void restoreOrder(final TreeItem<GPXMeasurable> gpxFileItem) {
+        final Map<GPXMeasurable, Integer> places = new HashMap<>();
+        gpxFileItem.getValue().getGPXMeasurables().forEach((item) -> places.put(item, places.size()));
+        final List<TreeItem<GPXMeasurable>> ordered = gpxFileItem.getChildren().stream().
+                sorted(Comparator.comparing((treeItem) -> places.getOrDefault(treeItem.getValue(), Integer.MAX_VALUE))).toList();
+        if (!ordered.equals(gpxFileItem.getChildren())) {
+            gpxFileItem.getChildren().setAll(ordered);
+        }
     }
     private static void forEachTreeItem(final TreeItem<GPXMeasurable> root, final Consumer<TreeItem<GPXMeasurable>> consumer) {
         consumer.accept(root);

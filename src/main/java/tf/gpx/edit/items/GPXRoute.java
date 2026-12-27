@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -240,6 +241,10 @@ public class GPXRoute extends GPXMeasurable {
 
     @Override
     public void setNumber(Integer number) {
+        // TFE, 20261227: all routes are numbered after each change of the list - most of them keep their number
+        if (Objects.equals(myRoute.getNumber(), number)) {
+            return;
+        }
         myRoute.setNumber(number);
         setHasUnsavedChanges();
     }
@@ -256,6 +261,8 @@ public class GPXRoute extends GPXMeasurable {
     @Override
     public void setName(final String name) {
         myRoute.setName(name);
+        // TFE, 20261227: as for tracks - otherwise a new name gets lost on closing the file
+        setHasUnsavedChanges();
     }
     
     @Override

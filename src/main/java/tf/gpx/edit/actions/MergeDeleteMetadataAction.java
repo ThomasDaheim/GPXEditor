@@ -47,7 +47,7 @@ public class MergeDeleteMetadataAction extends GPXLineItemAction<GPXMetadata> {
     private final GPXMetadata myMetadata;
     
     public MergeDeleteMetadataAction(final GPXEditor editor, final GPXEditor.MergeDeleteItems mergeOrDelete, final GPXFile file) {
-        super(LineItemAction.MERGE_DELETE_TRACKS, editor);
+        super(LineItemAction.MERGE_DELETE_METADATA, editor);
         
         myMergeOrDelete = mergeOrDelete;
         myFile = file;
@@ -74,12 +74,8 @@ public class MergeDeleteMetadataAction extends GPXLineItemAction<GPXMetadata> {
                     myFile.setGPXMetadata(null);
                 }
 
-                // don't do a repaint while a longrunning action is ongoing
-                // we don't want to trigger N repaints
-                // handler of action eeds to take care of repaint in this case
-                if (!isRunningAction) {
-                    myEditor.refreshGPXFileList();
-                }
+                // TFE, 20261227: always - this runs later than the repaint of the handler, and undo has none. Only one per file
+                myEditor.refreshGPXFileList();
             },
             StatusBar.getInstance());
 
@@ -98,12 +94,8 @@ public class MergeDeleteMetadataAction extends GPXLineItemAction<GPXMetadata> {
                     myFile.setGPXMetadata(myMetadata);
                 }
 
-                // don't do a repaint while a longrunning action is ongoing
-                // we don't want to trigger N repaints
-                // handler of action eeds to take care of repaint in this case
-                if (!isRunningAction) {
-                    myEditor.refreshGPXFileList();
-                }
+                // TFE, 20261227: always - this runs later than the repaint of the handler, and undo has none. Only one per file
+                myEditor.refreshGPXFileList();
             },
             StatusBar.getInstance());
 

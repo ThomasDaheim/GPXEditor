@@ -51,6 +51,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
         MERGE_DELETE_TRACKS,
         MERGE_DELETE_ROUTES,
         MERGE_DELETE_METADATA,
+        // TFE, 20261227: different types at once
+        MERGE_DELETE_MEASURABLES,
         UPDATE_METADATA,
         UPDATE_WAYPOINTS,
         // new action for smoothing tracks / routes
@@ -95,6 +97,7 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case MERGE_DELETE_TRACKS:
                 case MERGE_DELETE_ROUTES:
                 case MERGE_DELETE_METADATA:
+                case MERGE_DELETE_MEASURABLES:
                     return "Merge or delete";
                 default:
                     return "";
@@ -117,6 +120,7 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case UPDATE_LINESTYLE:
                 case MOVE_MEASURABLES:
                 case INSERT_MEASURABLES:
+                case MERGE_DELETE_MEASURABLES:
                     return "measurables";
                 case MERGE_FILES:
                     return "files";

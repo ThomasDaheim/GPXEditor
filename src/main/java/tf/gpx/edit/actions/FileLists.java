@@ -26,16 +26,20 @@
 package tf.gpx.edit.actions;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
+import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
@@ -44,7 +48,8 @@ import tf.gpx.edit.items.GPXWaypoint;
 /**
  * Child lists of a file by reference: tracks, segments of each track, routes, points of each route and waypoints of the
  * file. Nothing is cloned: {@link #restore(FileLists)} brings back the same objects, so that older undo steps still find their
- * points.
+ * points. The names of tracks and routes are part of it as well - merging items changes them. The points of segments only
+ * on demand: there might be a lot of them.
  *
  * @author thomas
  */
@@ -55,14 +60,19 @@ public final class FileLists {
     private final List<GPXRoute> myRoutes;
     private final Map<GPXRoute, List<GPXWaypoint>> myRoutePoints = new LinkedHashMap<>();
     private final List<GPXWaypoint> myWaypoints;
+    private final Map<GPXTrackSegment, List<GPXWaypoint>> mySegmentPoints = new LinkedHashMap<>();
+    private final Map<GPXMeasurable, String> myNames = new HashMap<>();
 
-    private FileLists(final GPXFile file) {
+    private FileLists(final GPXFile file, final Collection<GPXTrackSegment> segments) {
         myFile = file;
         myTracks = new ArrayList<>(file.getGPXTracks());
         myTracks.forEach((track) -> mySegments.put(track, new ArrayList<>(track.getGPXTrackSegments())));
         myRoutes = new ArrayList<>(file.getGPXRoutes());
         myRoutes.forEach((route) -> myRoutePoints.put(route, new ArrayList<>(route.getGPXWaypoints())));
         myWaypoints = new ArrayList<>(file.getGPXWaypoints());
+        segments.forEach((segment) -> mySegmentPoints.put(segment, new ArrayList<>(segment.getGPXWaypoints())));
+        myTracks.forEach((track) -> myNames.put(track, track.getName()));
+        myRoutes.forEach((route) -> myNames.put(route, route.getName()));
     }
 
     /**
@@ -70,7 +80,16 @@ public final class FileLists {
      * @return its lists as they are now
      */
     public static FileLists of(final GPXFile file) {
-        return new FileLists(file);
+        return new FileLists(file, List.of());
+    }
+
+    /**
+     * @param file file to look at
+     * @param segments segments of the file whose points might change
+     * @return its lists as they are now, with the points of these segments
+     */
+    public static FileLists of(final GPXFile file, final Collection<GPXTrackSegment> segments) {
+        return new FileLists(file, segments);
     }
 
     /**
@@ -80,9 +99,11 @@ public final class FileLists {
      * @return lists of the file as they are now, with the content of the tracks and routes that have left it
      */
     public FileLists now() {
-        final FileLists result = new FileLists(myFile);
+        final FileLists result = new FileLists(myFile, mySegmentPoints.keySet());
         mySegments.keySet().forEach((track) -> result.mySegments.computeIfAbsent(track, (t) -> new ArrayList<>(t.getGPXTrackSegments())));
         myRoutePoints.keySet().forEach((route) -> result.myRoutePoints.computeIfAbsent(route, (t) -> new ArrayList<>(t.getGPXWaypoints())));
+        // not computeIfAbsent: there are tracks without name
+        myNames.keySet().forEach((item) -> result.myNames.put(item, item.getName()));
         return result;
     }
 
@@ -94,14 +115,16 @@ public final class FileLists {
     }
 
     /**
-     * @return true if the file has exactly these lists now - same objects in the same order
+     * @return true if the file has exactly these lists now - same objects in the same order, with the same names
      */
     public boolean isCurrent() {
         return sameItems(myFile.getGPXTracks(), myTracks)
                 && sameItems(myFile.getGPXRoutes(), myRoutes)
                 && sameItems(myFile.getGPXWaypoints(), myWaypoints)
                 && mySegments.entrySet().stream().allMatch((entry) -> sameItems(entry.getKey().getGPXTrackSegments(), entry.getValue()))
-                && myRoutePoints.entrySet().stream().allMatch((entry) -> sameItems(entry.getKey().getGPXWaypoints(), entry.getValue()));
+                && myRoutePoints.entrySet().stream().allMatch((entry) -> sameItems(entry.getKey().getGPXWaypoints(), entry.getValue()))
+                && mySegmentPoints.entrySet().stream().allMatch((entry) -> sameItems(entry.getKey().getGPXWaypoints(), entry.getValue()))
+                && myNames.entrySet().stream().allMatch((entry) -> Objects.equals(entry.getKey().getName(), entry.getValue()));
     }
 
     /**
@@ -112,6 +135,17 @@ public final class FileLists {
      * @param from the lists on the other side of the undo step
      */
     public void restore(final FileLists from) {
+        myNames.forEach((item, name) -> {
+            // a name given in between is lost if the undo step has changed the name as well
+            if (from.myNames.containsKey(item) && !Objects.equals(from.myNames.get(item), name)) {
+                item.setName(name);
+            }
+        });
+        mySegmentPoints.forEach((segment, points) -> {
+            if (from.mySegmentPoints.containsKey(segment)) {
+                setItems(segment.getGPXWaypoints(), from.mySegmentPoints.get(segment), points, segment, segment::setGPXWaypoints);
+            }
+        });
         mySegments.forEach((track, segments) -> {
             // a track that comes back or goes keeps its segments
             if (from.mySegments.containsKey(track)) {
@@ -126,6 +160,19 @@ public final class FileLists {
         setItems(myFile.getGPXTracks(), from.myTracks, myTracks, myFile, myFile::setGPXTracks);
         setItems(myFile.getGPXRoutes(), from.myRoutes, myRoutes, myFile, myFile::setGPXRoutes);
         setItems(myFile.getGPXWaypoints(), from.myWaypoints, myWaypoints, myFile, myFile::setGPXWaypoints);
+
+        // items that have been merged into another one kept their list, but its content belonged to the merged item
+        myFile.getGPXTracks().forEach((track) -> takeBack(track.getGPXTrackSegments(), track, track::setGPXTrackSegments));
+        myFile.getGPXRoutes().forEach((route) -> takeBack(route.getGPXWaypoints(), route, route::setGPXWaypoints));
+        mySegmentPoints.keySet().stream().filter((segment) -> segment.getParent() != null).
+                forEach((segment) -> takeBack(segment.getGPXWaypoints(), segment, segment::setGPXWaypoints));
+    }
+
+    private static <T extends GPXLineItem> void takeBack(final List<T> items, final GPXLineItem parent, final Consumer<List<T>> setter) {
+        if (items.stream().anyMatch((item) -> item.<GPXLineItem>getParent() != parent)) {
+            items.forEach((item) -> item.setParent(parent));
+            setter.accept(new ArrayList<>(items));
+        }
     }
 
     /**

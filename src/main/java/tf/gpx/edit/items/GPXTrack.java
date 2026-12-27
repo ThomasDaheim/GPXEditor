@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -148,6 +149,10 @@ public class GPXTrack extends GPXMeasurable {
 
     @Override
     public void setNumber(Integer number) {
+        // TFE, 20261227: all tracks are numbered after each change of the list - most of them keep their number
+        if (Objects.equals(myTrack.getNumber(), number)) {
+            return;
+        }
         myTrack.setNumber(number);
         setHasUnsavedChanges();
     }

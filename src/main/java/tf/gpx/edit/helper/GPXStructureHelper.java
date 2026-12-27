@@ -70,6 +70,8 @@ public class GPXStructureHelper {
     public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyyMMDD-HHmmss"); 
 
     private static final String MERGED_FILE_NAME = "Merged.gpx";
+    private static final String MERGED_TRACK_NAME = "Merged Track";
+    private static final String MERGED_ROUTE_NAME = "Merged Route";
     
     private GPXEditor myGPXEditor;
     
@@ -131,6 +133,90 @@ public class GPXStructureHelper {
         return mergedGPXFile;
     }
     
+    /**
+     * Merges tracks of a file into the first one, the others are removed. They keep their content - they might be on the clipboard.
+     *
+     * @param gpxFile file with the tracks
+     * @param gpxTracks tracks to merge, in this order
+     */
+    public void mergeGPXTracks(final GPXFile gpxFile, final List<GPXTrack> gpxTracks) {
+        if (gpxTracks.isEmpty()) {
+            return;
+        }
+        final GPXTrack mergedGPXTrack = gpxTracks.get(0);
+        final List<GPXTrack> otherGPXTracks = new ArrayList<>(gpxTracks.subList(1, gpxTracks.size()));
+        
+        final List<GPXTrackSegment> gpxTrackSegments = new ArrayList<>();
+        for (GPXTrack gpxTrack : otherGPXTracks) {
+            gpxTrackSegments.addAll(gpxTrack.getGPXTrackSegments());
+        }
+        mergedGPXTrack.setName(MERGED_TRACK_NAME);
+        addToParent(mergedGPXTrack, mergedGPXTrack.getGPXTrackSegments(), gpxTrackSegments);
+        deleteFromParent(gpxFile.getGPXTracks(), otherGPXTracks);
+    }
+
+    /**
+     * Merges segments of a track into the first one, the others are removed. They keep their content - they might be on the clipboard.
+     *
+     * @param gpxTrack track with the segments
+     * @param gpxTrackSegments segments to merge, in this order
+     */
+    public void mergeGPXTrackSegments(final GPXTrack gpxTrack, final List<GPXTrackSegment> gpxTrackSegments) {
+        mergeWaypoints(gpxTrack.getGPXTrackSegments(), gpxTrackSegments);
+    }
+
+    /**
+     * Merges routes of a file into the first one, the others are removed. They keep their content - they might be on the clipboard.
+     *
+     * @param gpxFile file with the routes
+     * @param gpxRoutes routes to merge, in this order
+     */
+    public void mergeGPXRoutes(final GPXFile gpxFile, final List<GPXRoute> gpxRoutes) {
+        if (gpxRoutes.isEmpty()) {
+            return;
+        }
+        gpxRoutes.get(0).setName(MERGED_ROUTE_NAME);
+        mergeWaypoints(gpxFile.getGPXRoutes(), gpxRoutes);
+    }
+    
+    private static <T extends GPXMeasurable> void mergeWaypoints(final List<T> siblings, final List<T> items) {
+        if (items.isEmpty()) {
+            return;
+        }
+        final T mergedItem = items.get(0);
+        final List<T> otherItems = new ArrayList<>(items.subList(1, items.size()));
+        
+        final List<GPXWaypoint> gpxWaypoints = new ArrayList<>();
+        for (T item : otherItems) {
+            gpxWaypoints.addAll(item.getGPXWaypoints());
+        }
+        addToParent(mergedItem, mergedItem.getGPXWaypoints(), gpxWaypoints);
+        deleteFromParent(siblings, otherItems);
+    }
+    
+    private static <T extends GPXLineItem> void addToParent(final GPXLineItem parent, final List<T> children, final List<T> items) {
+        // before they are added: the listeners of the lists look at the parents
+        items.forEach((item) -> item.setParent(parent));
+        children.addAll(items);
+    }
+
+    /**
+     * Removes tracks, segments or routes from their parent, they keep their content.
+     *
+     * @param <T> type of the items
+     * @param siblings list of the parent
+     * @param items items to remove from it
+     */
+    public <T extends GPXMeasurable> void deleteGPXMeasurables(final List<T> siblings, final List<T> items) {
+        deleteFromParent(siblings, new ArrayList<>(items));
+    }
+    
+    private static <T extends GPXMeasurable> void deleteFromParent(final List<T> siblings, final List<T> items) {
+        // performance: convert to hashset since its contains() is way faster
+        siblings.removeAll(new LinkedHashSet<>(items));
+        items.forEach((item) -> item.setParent(null));
+    }
+    
     public <T extends GPXMeasurable> List<T> splitGPXLineItem(final T gpxLineItem, final SplitValue splitValue) {
         final List<T> result = new ArrayList<>();
 
@@ -173,15 +259,6 @@ public class GPXStructureHelper {
         // get selected files uniquely from selected items
         return selectedItems.stream().map((item) -> {
             return item.getValue().getGPXFile();
-        }).distinct().collect(Collectors.toList());
-    }
-
-    public List<GPXTrack> uniqueGPXTracksFromGPXTrackSegements(final GPXFile gpxFile, final ObservableList<TreeItem<GPXMeasurable>> selectedItems) {
-        // get selected tracks uniquely from selected items for a specific file
-        return selectedItems.stream().filter((item) -> {
-            return gpxFile.equals(item.getValue().getGPXFile()) && item.getValue().isGPXTrackSegment();
-        }).map((item) -> {
-            return item.getValue().getGPXTracks().get(0);
         }).distinct().collect(Collectors.toList());
     }
 

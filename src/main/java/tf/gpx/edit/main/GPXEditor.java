@@ -117,9 +117,6 @@ import tf.gpx.edit.actions.InterpolateWaypointInformationAction;
 import tf.gpx.edit.actions.InvertMeasurablesAction;
 import tf.gpx.edit.actions.InvertSelectedWaypointsAction;
 import tf.gpx.edit.actions.MergeDeleteMetadataAction;
-import tf.gpx.edit.actions.MergeDeleteRoutesAction;
-import tf.gpx.edit.actions.MergeDeleteTrackSegmentsAction;
-import tf.gpx.edit.actions.MergeDeleteTracksAction;
 import tf.gpx.edit.actions.MergeFilesAction;
 import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
@@ -1213,7 +1210,27 @@ public class GPXEditor implements Initializable {
             final int itemCount, 
             final Collection<GPXFile> files, 
             final Runnable change) {
-        final List<FileLists> listsBefore = files.stream().distinct().map(FileLists::of).toList();
+        return changeLists(action, itemCount, files, List.of(), change);
+    }
+    
+    /**
+     * Changes the lists of files and the points of some segments in a way that can be undone.
+     *
+     * @param action kind of change - for the description of the undo step
+     * @param itemCount number of items the user has changed - for the description of the undo step
+     * @param files all files that might be changed
+     * @param segments segments of these files whose points might be changed
+     * @param change what to do
+     * @return the undo steps: one per file whose lists have changed
+     */
+    public List<ChangeListsAction> changeLists(
+            final LineItemAction action, 
+            final int itemCount, 
+            final Collection<GPXFile> files, 
+            final Collection<GPXTrackSegment> segments, 
+            final Runnable change) {
+        final List<FileLists> listsBefore = files.stream().distinct().
+                map((file) -> FileLists.of(file, segments.stream().filter((t) -> file.equals(t.getGPXFile())).toList())).toList();
         
         change.run();
         
@@ -1891,8 +1908,7 @@ public class GPXEditor implements Initializable {
 
     public void mergeDeleteItems(final Event event, final MergeDeleteItems mergeOrDelete) {
         final List<GPXMeasurable> selectedItems = gpxFileList.getSelectedGPXMeasurables();
-        final List<GPXFile> gpxFiles = GPXStructureHelper.getInstance().uniqueGPXFilesFromGPXMeasurables(gpxFileList.getSelectionModel().getSelectedItems());
-        
+
         // confirmation dialogue
         final String gpxItemNames = selectedItems.stream().
                 filter((t) -> {
@@ -1929,105 +1945,108 @@ public class GPXEditor implements Initializable {
                 return;
             }
         }
+
+        mergeDeleteItems(selectedItems, mergeOrDelete);
+    }
+
+    // after the user has confirmed
+    void mergeDeleteItems(final List<GPXMeasurable> selectedItems, final MergeDeleteItems mergeOrDelete) {
+        // TFE, 20261227: done at once and not later - otherwise lists and map are refreshed before anything has changed
+        final List<GPXMeasurable> toSelect = new ArrayList<>();
+        // before anything is changed: removed segments have no file any more
+        final Map<GPXFile, List<GPXMeasurable>> itemsOfFiles = selectedItems.stream().
+                collect(Collectors.groupingBy(GPXMeasurable::getGPXFile, LinkedHashMap::new, Collectors.toList()));
+        // TFE, 20200407: we might have selected files as well... "delete" closes them - as they are, with all their items
+        final List<GPXFile> filesToClose = MergeDeleteItems.DELETE.equals(mergeOrDelete) ? 
+                selectedItems.stream().filter(GPXMeasurable::isGPXFile).map(GPXFile.class::cast).toList() : List.of();
+        itemsOfFiles.keySet().removeAll(filesToClose);
         
+        removeGPXFileListListener();
         startAction();
-        
-        for (GPXFile gpxFile : gpxFiles) {
-            final String undoKey = gpxFile.getUndoKey();
-            // merge / delete track segments first
-            // segments might be selected without their tracks
-            List<GPXTrack> gpxTracks = GPXStructureHelper.getInstance().uniqueGPXTracksFromGPXTrackSegements(gpxFile, gpxFileList.getSelectionModel().getSelectedItems());
-            for (GPXTrack gpxTrack : gpxTracks) {
-                final List<GPXTrackSegment> gpxTrackSegments = selectedItems.stream().
-                    filter((t) -> {
-                        // so we need to search for all tracks from selection for each file
-                        // TFE, 20200608: safety check if parent exists - might be a track segment that has been "unhooked" in this loop before (despite of runlater)
-                        return t.isGPXTrackSegment() && !(t.getParent() == null) && gpxFile.equals(t.getGPXFile()) && gpxTrack.equals(t.getGPXTracks().get(0));
-                    }).
-                    map((t) -> {
-                        return (GPXTrackSegment) t;
-                    }).collect(Collectors.toList());
-
-                if (!gpxTrackSegments.isEmpty()) {
-                    final IDoUndoAction action = new MergeDeleteTrackSegmentsAction(this, mergeOrDelete, gpxTrack, gpxTrackSegments);
-                    action.doAction();
-                    addDoneAction(action, undoKey);
-                }
-
-//                if (MergeDeleteItems.MERGE.equals(mergeOrDelete)) {
-//                    if (gpxTrackSegments.size() > 1) {
-//                        GPXStructureHelper.getInstance().mergeGPXTrackSegments(gpxTrack.getGPXTrackSegments(), gpxTrackSegments);
-//                    }
-//                } else {
-//                    // performance: convert to hashset since its contains() is way faster
-//                    gpxTrack.getGPXTrackSegments().removeAll(new LinkedHashSet<>(gpxTrackSegments));
-//                }
-            }
-
+        try {
+            // the selected items might have no file any more in a moment
+            gpxFileList.getSelectionModel().clearSelection();
             // we only merge tracks & routes from the same file but not across files
-            gpxTracks = selectedItems.stream().
-                filter((t) -> {
-                    // so we need to search for all tracks from selection for each file
-                    return t.isGPXTrack() && gpxFile.equals(t.getGPXFile());
-                }).
-                map((t) -> {
-                    return (GPXTrack) t;
-                }).collect(Collectors.toList());
-            if (!gpxTracks.isEmpty()) {
-                final IDoUndoAction action = new MergeDeleteTracksAction(this, mergeOrDelete, gpxFile, gpxTracks);
-                action.doAction();
-                addDoneAction(action, undoKey);
-            }
-
-            final List<GPXRoute> gpxRoutes = selectedItems.stream().
-                filter((t) -> {
-                    // so we need to search for all tracks from selection for each file
-                    return t.isGPXRoute() && gpxFile.equals(t.getGPXFile());
-                }).
-                map((t) -> {
-                    return (GPXRoute) t;
-                }).collect(Collectors.toList());
-            if (!gpxRoutes.isEmpty()) {
-                final IDoUndoAction action = new MergeDeleteRoutesAction(this, mergeOrDelete, gpxFile, gpxRoutes);
-                action.doAction();
-                addDoneAction(action, undoKey);
-            }
-            
-            // TFE, 2020407: handle metadata as well here
-            final List<GPXMetadata> gpxMetadata = selectedItems.stream().
-                filter((t) -> {
-                    return t.isGPXMetadata() && gpxFile.equals(t.getGPXFile());
-                }).
-                map((t) -> {
-                    return (GPXMetadata) t;
-                }).collect(Collectors.toList());
-            if (!gpxMetadata.isEmpty()) {
-                final IDoUndoAction action = new MergeDeleteMetadataAction(this, mergeOrDelete, gpxFile);
-                action.doAction();
-                addDoneAction(action, undoKey);
-            }
+            itemsOfFiles.forEach((gpxFile, items) -> toSelect.addAll(mergeDeleteItems(gpxFile, items, mergeOrDelete)));
+            gpxFileList.sort();
+        } finally {
+            endAction(true);
+            addGPXFileListListener();
         }
         
-        // TFE, 20200407: we might have selected files as well...
-        selectedItems.stream().
-            filter((t) -> {
-                return t.isGPXFile();
-            }).
-            forEach((t) -> {
-                closeFile(t);
-            });
+        filesToClose.forEach(this::closeFile);
 
-        // TFE, 20180811: unset selection in list
-        gpxFileList.getSelectionModel().clearSelection();
-        
-        endAction(true);
+        // undo works on the file of the selection - so its a file that has been changed
+        toSelect.removeIf((t) -> !gpxFileList.isShown(t));
+        removeGPXFileListListener();
+        gpxFileList.selectItems(toSelect);
+        gpxFileList.refresh();
+        addGPXFileListListener();
         
         // TFE, 20240705: this might have impacted things that are currently shown
-        showGPXWaypoints(getShownGPXMeasurables(), true, false);
-        refreshGPXFileList();
+        showGPXWaypoints(toSelect, true, false);
+        StatusBar.getInstance().setStatusFromFile(getCurrentUndoKey());
     }
     
-    public void splitMeasurables(final Event event) {
+    // returns the items to select afterwards: the merged ones, or what the deleted ones belonged to
+    private List<GPXMeasurable> mergeDeleteItems(final GPXFile gpxFile, final List<GPXMeasurable> items, final MergeDeleteItems mergeOrDelete) {
+        final GPXStructureHelper helper = GPXStructureHelper.getInstance();
+        final boolean doMerge = MergeDeleteItems.MERGE.equals(mergeOrDelete);
+        final List<GPXTrack> gpxTracks = items.stream().filter(GPXMeasurable::isGPXTrack).map(GPXTrack.class::cast).toList();
+        final List<GPXRoute> gpxRoutes = items.stream().filter(GPXMeasurable::isGPXRoute).map(GPXRoute.class::cast).toList();
+        // segments might be selected without their tracks
+        final List<GPXTrackSegment> gpxTrackSegments = items.stream().
+                filter(GPXMeasurable::isGPXTrackSegment).map(GPXTrackSegment.class::cast).toList();
+        final Map<GPXTrack, List<GPXTrackSegment>> segmentsOfTracks = gpxTrackSegments.stream().
+                collect(Collectors.groupingBy((t) -> t.<GPXTrack>getParent(), LinkedHashMap::new, Collectors.toList()));
+
+        final LineItemAction action;
+        final int itemCount = gpxTracks.size() + gpxRoutes.size() + gpxTrackSegments.size();
+        if (itemCount == gpxTracks.size()) {
+            action = LineItemAction.MERGE_DELETE_TRACKS;
+        } else if (itemCount == gpxRoutes.size()) {
+            action = LineItemAction.MERGE_DELETE_ROUTES;
+        } else if (itemCount == gpxTrackSegments.size()) {
+            action = LineItemAction.MERGE_DELETE_TRACKSEGMENTS;
+        } else {
+            action = LineItemAction.MERGE_DELETE_MEASURABLES;
+        }
+        changeLists(action, itemCount, List.of(gpxFile), doMerge ? gpxTrackSegments : List.of(), () -> {
+            // track segments first
+            segmentsOfTracks.forEach((track, segments) -> {
+                if (doMerge) {
+                    helper.mergeGPXTrackSegments(track, segments);
+                } else {
+                    helper.deleteGPXMeasurables(track.getGPXTrackSegments(), segments);
+                }
+            });
+            if (doMerge) {
+                helper.mergeGPXTracks(gpxFile, gpxTracks);
+                helper.mergeGPXRoutes(gpxFile, gpxRoutes);
+            } else {
+                helper.deleteGPXMeasurables(gpxFile.getGPXTracks(), gpxTracks);
+                helper.deleteGPXMeasurables(gpxFile.getGPXRoutes(), gpxRoutes);
+            }
+        });
+        
+        // TFE, 2020407: handle metadata as well here
+        if (items.stream().anyMatch(GPXMeasurable::isGPXMetadata)) {
+            final IDoUndoAction metadataAction = new MergeDeleteMetadataAction(this, mergeOrDelete, gpxFile);
+            metadataAction.doAction();
+            addDoneAction(metadataAction, gpxFile.getUndoKey());
+        }
+        
+        final List<GPXMeasurable> result = new ArrayList<>();
+        if (doMerge) {
+            gpxTracks.stream().findFirst().ifPresent(result::add);
+            gpxRoutes.stream().findFirst().ifPresent(result::add);
+            segmentsOfTracks.values().stream().map(List::getFirst).filter((t) -> !result.contains(t.<GPXTrack>getParent())).forEach(result::add);
+        } else if (itemCount > 0 && itemCount == gpxTrackSegments.size() && items.size() == itemCount) {
+            result.addAll(segmentsOfTracks.keySet());
+        }
+        return result.isEmpty() ? List.of(gpxFile) : result;
+    }
+        public void splitMeasurables(final Event event) {
         // open dialog for split values
         final SplitValue splitValue = EditSplitValues.getInstance().editSplitValues();
         
