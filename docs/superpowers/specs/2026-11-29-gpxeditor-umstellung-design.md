@@ -140,6 +140,14 @@ Offen aus der Prüfung von Plan 2b (30.11.2026, „für später“): Der Goto-Di
 Paar in einem Feld) und nach R1 prüfen, ob er mit GeoTaggers Einfügen von Koordinaten zusammen nach GeoHelper gehört.
 MakeImageJSON prüft der Nutzer nur einmal ganz am Ende der Runde.
 
+Offen, Cleanup gpx-parser (Wunsch des Nutzers 27.12.2026): GPXEditor braucht `me.himanshusoni.gpxparser:gpx-parser:1.14`,
+das nur als selbst gebautes Jar vom 27.09.2021 in `~/.m2` liegt (auf Maven Central unter dieser Adresse nicht zu finden) –
+auf einem neuen Rechner muss der Ordner von Hand kopiert werden, sonst baut GPXEditor nicht. Quelle ist der Fork
+`ThomasDaheim/gpx-parser` (d791c00 „Fix for issue #29“; auf GitHub danach noch 2c48359 „Anpassung build.gradle“ von 2023,
+lokal nicht geholt, dafür eine uncommittete Änderung an `build.gradle`). Zu klären: baut der Fork mit heutigem Gradle und
+JDK 25, gibt es inzwischen eine veröffentlichte Version mit dem Fix, und woher kommt die Bibliothek künftig – Ziel ist, dass
+ein frischer Klon ohne Kopieren von Hand baut oder wie JavaHelper mit `gradlew build` erzeugt werden kann.
+
 Nicht umsetzen (nur damit das Backlog vollständig ist): Bilder mit Geokoordinaten per Drag & Drop anzeigen, Android-UI (Gluon).
 
 ## Befunde der Bestandsaufnahme (29.11.2026)
