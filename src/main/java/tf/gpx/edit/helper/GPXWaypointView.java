@@ -76,12 +76,8 @@ import javafx.util.converter.DefaultStringConverter;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.elevation.SRTMDataViewer;
 import tf.gpx.edit.extension.DefaultExtensionHolder;
-import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
 import tf.gpx.edit.items.GPXMeasurable;
-import tf.gpx.edit.items.GPXRoute;
-import tf.gpx.edit.items.GPXTrack;
-import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.main.GPXEditor;
 import tf.gpx.edit.main.StatusBar;
@@ -358,45 +354,7 @@ public class GPXWaypointView implements IPreferencesHolder {
             
             final MenuItem splitWaypoints = new MenuItem("Split below");
             splitWaypoints.setOnAction((ActionEvent event) -> {
-                // we split after first selected item
-                final GPXWaypoint waypoint = row.getItem();
-                
-                if (waypoint.isGPXFileWaypoint()) {
-                    // split only track segments and routes
-                    return;
-                } else if(waypoint.isGPXTrackWaypoint()) {
-                    final GPXTrackSegment tracksegment = (GPXTrackSegment) waypoint.getParent();
-                    final GPXTrack track = (GPXTrack) tracksegment.getParent();
-                    
-                    // create new track segment and add all following waypoints
-                    final GPXTrackSegment newtracksegment = new GPXTrackSegment(track);
-                    track.getGPXTrackSegments().add(newtracksegment);
-                    
-                    final List<GPXWaypoint> waypoints = tracksegment.getGPXWaypoints();
-                    final List<GPXWaypoint> newwaypoints = newtracksegment.getGPXWaypoints();
-                    // remove backwards...
-                    for (int i = waypoints.size()-1; i > waypoints.indexOf(waypoint); i--) {
-                        // insert before...
-                        newwaypoints.add(0, waypoints.remove(i));
-                    }
-                } else if(waypoint.isGPXRouteWaypoint()) {
-                    final GPXRoute route = (GPXRoute) waypoint.getParent();
-                    final GPXFile file = route.getGPXFile();
-                    
-                    // create new route segment and add all following waypoints
-                    final GPXRoute newroute = new GPXRoute(file);
-                    file.getGPXRoutes().add(newroute);
-                    
-                    final List<GPXWaypoint> waypoints = route.getGPXWaypoints();
-                    final List<GPXWaypoint> newwaypoints = newroute.getGPXWaypoints();
-                    // remove backwards...
-                    for (int i = waypoints.size()-1; i > waypoints.indexOf(waypoint); i--) {
-                        // insert before...
-                        newwaypoints.add(0, waypoints.remove(i));
-                    }
-                }
-                
-                myGPXEditor.refresh();
+                myGPXEditor.splitBelow(row.getItem());
             });
             splitWaypoints.disableProperty().bind(row.emptyProperty());
             waypointMenu.getItems().add(splitWaypoints);

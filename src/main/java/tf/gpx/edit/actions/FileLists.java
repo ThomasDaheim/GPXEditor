@@ -94,12 +94,20 @@ public final class FileLists {
 
     /**
      * The other side of an undo step that starts with these lists. A track that has left the file since then might have
-     * lost a segment as well, a route some points - so theirs are kept, too.
+     * lost a segment as well, a route some points - so theirs are kept, too. If points of segments might have changed, new
+     * segments might have got them.
      *
      * @return lists of the file as they are now, with the content of the tracks and routes that have left it
      */
     public FileLists now() {
-        final FileLists result = new FileLists(myFile, mySegmentPoints.keySet());
+        final Set<GPXTrackSegment> segments = new LinkedHashSet<>(mySegmentPoints.keySet());
+        if (!segments.isEmpty()) {
+            final Set<GPXTrackSegment> oldSegments = new HashSet<>();
+            mySegments.values().forEach(oldSegments::addAll);
+            myFile.getGPXTracks().stream().flatMap((track) -> track.getGPXTrackSegments().stream()).
+                    filter((segment) -> !oldSegments.contains(segment)).forEach(segments::add);
+        }
+        final FileLists result = new FileLists(myFile, segments);
         mySegments.keySet().forEach((track) -> result.mySegments.computeIfAbsent(track, (t) -> new ArrayList<>(t.getGPXTrackSegments())));
         myRoutePoints.keySet().forEach((route) -> result.myRoutePoints.computeIfAbsent(route, (t) -> new ArrayList<>(t.getGPXWaypoints())));
         // not computeIfAbsent: there are tracks without name

@@ -156,6 +156,23 @@ public class MetadataUndoUiTest {
         assertDeleteUndoRedo(robot, controller, file);
     }
 
+    /**
+     * Deleting refreshes the list while its listener is switched off - registered twice, each selection would be shown twice.
+     */
+    @Test
+    public void selectionIsShownOnceAfterDelete(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "meta.gpx", HEADER + METADATA + TRACK);
+        UndoTestSupport.select(robot, file.getGPXMetadata());
+        robot.interact(() -> controller.mergeDeleteItems(List.of(file.getGPXMetadata()), GPXEditor.MergeDeleteItems.DELETE));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        robot.interact(controller::removeGPXFileListListener);
+        UndoTestSupport.select(robot, file.getGPXTracks().get(0));
+        Assertions.assertEquals(List.of(file), controller.getShownGPXMeasurables(), "no second listener");
+        robot.interact(controller::addGPXFileListListener);
+    }
+
     private static void assertDeleteUndoRedo(final FxRobot robot, final GPXEditor controller, final GPXFile file) {
         Assertions.assertNull(file.getGPXMetadata());
         Assertions.assertEquals(1, steps(file));

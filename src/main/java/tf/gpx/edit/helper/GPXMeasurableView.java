@@ -190,17 +190,15 @@ public class GPXMeasurableView implements IPreferencesHolder {
 
                                 final MenuItem newTrack = new MenuItem("Track");
                                 newTrack.setOnAction((ActionEvent event) -> {
-                                    final GPXTrack newStuff = new GPXTrack((GPXFile) item);
-                                    newStuff.setName("New Track");
-                                    ((GPXFile) item).getGPXTracks().add(newStuff);
+                                    myGPXEditor.addNewItem(item, GPXLineItemType.GPXTrack);
+
                                 });
                                 newItem.getItems().add(newTrack);
 
                                 final MenuItem newRoute = new MenuItem("Route");
                                 newRoute.setOnAction((ActionEvent event) -> {
-                                    final GPXRoute newStuff = new GPXRoute((GPXFile) item);
-                                    newStuff.setName("New Route");
-                                    ((GPXFile) item).getGPXRoutes().add(newStuff);
+                                    myGPXEditor.addNewItem(item, GPXLineItemType.GPXRoute);
+
                                 });
                                 newItem.getItems().add(newRoute);
 
@@ -222,9 +220,8 @@ public class GPXMeasurableView implements IPreferencesHolder {
                             case GPXTrack:
                                 final MenuItem newTrackSegment = new MenuItem("New Tracksegment");
                                 newTrackSegment.setOnAction((ActionEvent event) -> {
-                                    final GPXTrackSegment newStuff = new GPXTrackSegment((GPXTrack) item);
-                                    newStuff.setName("New Tracksegment");
-                                    ((GPXTrack) item).getGPXTrackSegments().add(newStuff);
+                                    myGPXEditor.addNewItem(item, GPXLineItemType.GPXTrackSegment);
+
                                 });
                                 fileMenu.getItems().add(newTrackSegment);
                                 fileMenu.getItems().add(new SeparatorMenuItem());

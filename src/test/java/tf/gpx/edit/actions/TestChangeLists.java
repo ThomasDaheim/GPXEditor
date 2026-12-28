@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
@@ -110,6 +111,43 @@ public class TestChangeLists extends GPXEditor {
         Assertions.assertNull(segment.getParent());
         // its own content stays complete - redo brings it back
         Assertions.assertSame(track, track.getGPXTrackSegments().get(0).getParent());
+    }
+
+    @Test
+    public void pointsBelongToNewPartAfterRedo() {
+        final GPXTrack track = file.getGPXTracks().get(0);
+        final GPXTrackSegment segment = track.getGPXTrackSegments().get(0);
+        final List<GPXWaypoint> points = new ArrayList<>(segment.getGPXWaypoints());
+        final FileLists before = FileLists.of(file, List.of(segment));
+
+        final GPXMeasurable newPart = GPXStructureHelper.getInstance().splitBelow(points.get(1));
+        final FileLists after = before.now();
+        Assertions.assertEquals(points.subList(2, points.size()), newPart.getGPXWaypoints());
+
+        before.restore(after);
+        Assertions.assertEquals(2, track.getGPXTrackSegments().size());
+        Assertions.assertEquals(points, segment.getGPXWaypoints());
+        points.forEach((point) -> Assertions.assertSame(segment, point.getParent()));
+
+        after.restore(before);
+        Assertions.assertSame(newPart, track.getGPXTrackSegments().get(1));
+        Assertions.assertEquals(points.subList(0, 2), segment.getGPXWaypoints());
+        Assertions.assertEquals(points.subList(2, points.size()), newPart.getGPXWaypoints());
+        track.getGPXTrackSegments().forEach((part) -> part.getGPXWaypoints().forEach((point) -> Assertions.assertSame(part, point.getParent())));
+    }
+
+    @Test
+    public void splitBelowInsertsBehind() {
+        final GPXTrack track = file.getGPXTracks().get(0);
+        track.getGPXTrackSegments().add(track.getGPXTrackSegments().get(1).cloneMe(true));
+        final List<GPXTrackSegment> segments = new ArrayList<>(track.getGPXTrackSegments());
+
+        final GPXMeasurable newPart = GPXStructureHelper.getInstance().splitBelow(segments.get(0).getGPXWaypoints().get(0));
+        Assertions.assertEquals(List.of(segments.get(0), newPart, segments.get(1), segments.get(2)), track.getGPXTrackSegments());
+
+        // nothing to split
+        Assertions.assertNull(GPXStructureHelper.getInstance().splitBelow(segments.get(1).getGPXWaypoints().getLast()));
+        Assertions.assertEquals(4, track.getGPXTrackSegments().size());
     }
 
     @Test

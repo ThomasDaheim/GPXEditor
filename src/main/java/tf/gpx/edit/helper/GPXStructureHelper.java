@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javafx.collections.ObservableList;
 import javafx.scene.control.TreeItem;
@@ -215,6 +216,39 @@ public class GPXStructureHelper {
         // performance: convert to hashset since its contains() is way faster
         siblings.removeAll(new LinkedHashSet<>(items));
         items.forEach((item) -> item.setParent(null));
+    }
+    
+    /**
+     * Splits the segment or route of a waypoint: the points behind it go into a new segment or route.
+     *
+     * @param waypoint last waypoint to stay
+     * @return the new segment or route, null if there is nothing to split
+     */
+    public GPXMeasurable splitBelow(final GPXWaypoint waypoint) {
+        // split only track segments and routes
+        if (waypoint.getParent() instanceof GPXTrackSegment segment) {
+            final GPXTrack track = segment.getParent();
+            return splitBelow(waypoint, segment, track.getGPXTrackSegments(), () -> new GPXTrackSegment(track));
+        } else if (waypoint.getParent() instanceof GPXRoute route) {
+            return splitBelow(waypoint, route, route.getGPXFile().getGPXRoutes(), () -> new GPXRoute(route.getGPXFile()));
+        } else {
+            return null;
+        }
+    }
+    
+    private static <T extends GPXMeasurable> T splitBelow(final GPXWaypoint waypoint, final T item, final ObservableList<T> siblings, final Supplier<T> newItem) {
+        final ObservableList<GPXWaypoint> gpxWaypoints = item.getGPXWaypoints();
+        final int splitIndex = gpxWaypoints.indexOf(waypoint) + 1;
+        if (splitIndex == gpxWaypoints.size()) {
+            return null;
+        }
+        
+        final List<GPXWaypoint> newGPXWaypoints = new ArrayList<>(gpxWaypoints.subList(splitIndex, gpxWaypoints.size()));
+        gpxWaypoints.remove(splitIndex, gpxWaypoints.size());
+        final T result = newItem.get();
+        addToParent(result, result.getGPXWaypoints(), newGPXWaypoints);
+        siblings.add(siblings.indexOf(item) + 1, result);
+        return result;
     }
     
     public <T extends GPXMeasurable> List<T> splitGPXLineItem(final T gpxLineItem, final SplitValue splitValue) {

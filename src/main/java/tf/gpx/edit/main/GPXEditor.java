@@ -48,9 +48,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.application.HostServices;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -150,6 +152,7 @@ import tf.gpx.edit.helper.TimeZoneProvider;
 import tf.gpx.edit.image.ImageProvider;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
+import tf.gpx.edit.items.GPXLineItem.GPXLineItemType;
 import tf.gpx.edit.items.GPXLineItemHelper;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXMetadata;
@@ -998,6 +1001,8 @@ public class GPXEditor implements Initializable {
         if (!Platform.isFxApplicationThread()) {
             return;
         }
+        // TFE, 20261228: might have been added already by something called in between, e.g. refreshGPXFileList - never twice
+        gpxFileList.getSelectionModel().getSelectedItems().removeListener(gpxFileListSelectionListener);
         gpxFileList.getSelectionModel().getSelectedItems().addListener(gpxFileListSelectionListener);
     }
     
@@ -1206,19 +1211,10 @@ public class GPXEditor implements Initializable {
             gpxFileList.changeAndKeepExpanded(change);
         } else {
             final GPXMetadata oldMetadata = file.getGPXMetadata();
-            final List<GPXMeasurable> toSelect = new ArrayList<>();
-            removeGPXFileListListener();
-            try {
-                // the selected metadata might have no row any more in a moment
-                gpxFileList.getSelectionModel().clearSelection();
-                gpxFileList.changeAndKeepExpanded(change);
-
+            final List<GPXMeasurable> toSelect = changeAndSelect(file, change, (oldItems) -> {
                 final GPXMeasurable newItem = file.getGPXMetadata() != null ? file.getGPXMetadata() : file;
-                selected.stream().map((t) -> t == oldMetadata ? newItem : t).distinct().forEach(toSelect::add);
-                gpxFileList.selectItems(toSelect);
-            } finally {
-                addGPXFileListListener();
-            }
+                return oldItems.stream().map((t) -> t == oldMetadata ? newItem : t).distinct().toList();
+            });
             if (!toSelect.equals(selected)) {
                 showGPXWaypoints(toSelect, true, false);
             }
@@ -1227,6 +1223,78 @@ public class GPXEditor implements Initializable {
         refreshGPXFileList();
     }
 
+    /**
+     * New empty track or route in a file, new empty segment in a track - can be undone.
+     *
+     * @param parent file or track that gets the new item
+     * @param type what to add: track, route or segment
+     */
+    public void addNewItem(final GPXMeasurable parent, final GPXLineItemType type) {
+        final Runnable change = switch (type) {
+            case GPXTrack -> () -> {
+                final GPXTrack track = new GPXTrack((GPXFile) parent);
+                track.setName("New Track");
+                parent.getGPXTracks().add(track);
+            };
+            case GPXRoute -> () -> {
+                final GPXRoute route = new GPXRoute((GPXFile) parent);
+                route.setName("New Route");
+                parent.getGPXRoutes().add(route);
+            };
+            case GPXTrackSegment -> () -> parent.getGPXTrackSegments().add(new GPXTrackSegment((GPXTrack) parent));
+            default -> throw new IllegalArgumentException("Can't add " + type);
+        };
+        changeAndSelect(parent.getGPXFile(), 
+                () -> changeLists(LineItemAction.INSERT_MEASURABLES, 1, List.of(parent.getGPXFile()), change), UnaryOperator.identity());
+    }
+    
+    /**
+     * Splits the segment or route of a waypoint, the points behind it go into a new one - can be undone.
+     *
+     * @param waypoint last waypoint to stay
+     */
+    public void splitBelow(final GPXWaypoint waypoint) {
+        if (waypoint.isGPXFileWaypoint()) {
+            // split only track segments and routes
+            return;
+        }
+        
+        final GPXFile file = waypoint.getGPXFile();
+        final GPXMeasurable item = (GPXMeasurable) waypoint.getParent();
+        final List<GPXTrackSegment> segments = item instanceof GPXTrackSegment segment ? List.of(segment) : List.of();
+        final List<GPXMeasurable> newItems = new ArrayList<>();
+        final List<GPXMeasurable> toSelect = changeAndSelect(file, 
+                () -> changeLists(LineItemAction.SPLIT_MEASURABLES, 1, List.of(file), segments, 
+                        () -> Optional.ofNullable(GPXStructureHelper.getInstance().splitBelow(waypoint)).ifPresent(newItems::add)), 
+                // all points stay in the list of waypoints
+                (selected) -> selected.stream().flatMap((t) -> t == item ? Stream.concat(Stream.of(t), newItems.stream()) : Stream.of(t)).toList());
+        if (!newItems.isEmpty()) {
+            showGPXWaypoints(toSelect, true, false);
+        }
+    }
+    
+    // changes the tree of the file list and selects items afterwards: which ones is found out with the items selected before.
+    // Those of the file come last - undo and redo work on the file of the last selected item
+    private List<GPXMeasurable> changeAndSelect(final GPXFile file, final Runnable change, final UnaryOperator<List<GPXMeasurable>> findItems) {
+        final List<GPXMeasurable> selected = gpxFileList.getSelectedGPXMeasurables();
+        // copy: the list is sorted in showGPXWaypoints
+        final List<GPXMeasurable> toSelect = new ArrayList<>();
+        removeGPXFileListListener();
+        try {
+            // the selected items might have no file any more in a moment
+            gpxFileList.getSelectionModel().clearSelection();
+            gpxFileList.changeAndKeepExpanded(change);
+            gpxFileList.sort();
+
+            toSelect.addAll(findItems.apply(selected));
+            gpxFileList.selectItems(toSelect.stream().sorted(Comparator.comparing((t) -> file.equals(t.getGPXFile()))).toList());
+            gpxFileList.refresh();
+        } finally {
+            addGPXFileListListener();
+        }
+        return toSelect;
+    }
+    
     /**
      * New name for a file, track, route, waypoint or metadata - can be undone.
      *
@@ -1362,31 +1430,15 @@ public class GPXEditor implements Initializable {
         }
         
         final List<GPXMeasurable> selected = gpxFileList.getSelectedGPXMeasurables();
-        final List<GPXMeasurable> toSelect = new ArrayList<>();
-        removeGPXFileListListener();
-        try {
-            // the selected items might have no file any more in a moment
-            gpxFileList.getSelectionModel().clearSelection();
-            gpxFileList.changeAndKeepExpanded(() -> lists.restore(from));
-            gpxFileList.sort();
-
-            selected.stream().filter(gpxFileList::isShown).forEach(toSelect::add);
-            if (toSelect.stream().noneMatch((t) -> lists.getFile().equals(t.getGPXFile()))) {
-                toSelect.clear();
-                toSelect.add(lists.getFile());
-            }
-            // the next undo or redo works on the file of the last selected item - it has to stay in this file
-            gpxFileList.selectItems(toSelect.stream().
-                    sorted(Comparator.comparing((t) -> lists.getFile().equals(t.getGPXFile()))).toList());
-            gpxFileList.refresh();
-        } finally {
-            addGPXFileListListener();
-        }
+        final List<GPXMeasurable> toSelect = changeAndSelect(lists.getFile(), () -> lists.restore(from), (oldItems) -> {
+            final List<GPXMeasurable> items = oldItems.stream().filter(gpxFileList::isShown).toList();
+            // the next undo or redo has to stay in this file
+            return items.stream().anyMatch((t) -> lists.getFile().equals(t.getGPXFile())) ? items : List.of(lists.getFile());
+        });
         
         // the rest of the map stays as it is - unless the selected item is gone
         final boolean onlyRoutes = !changedRoutes.isEmpty() && toSelect.equals(selected);
-        // copy: the list is sorted there
-        showGPXWaypoints(new ArrayList<>(toSelect), !onlyRoutes, false);
+        showGPXWaypoints(toSelect, !onlyRoutes, false);
         if (onlyRoutes) {
             TrackMap.getInstance().redrawGPXRoutes(changedRoutes);
         }
@@ -2146,7 +2198,8 @@ public class GPXEditor implements Initializable {
         }
         return result.isEmpty() ? List.of(gpxFile) : result;
     }
-        public void splitMeasurables(final Event event) {
+    
+    public void splitMeasurables(final Event event) {
         // open dialog for split values
         final SplitValue splitValue = EditSplitValues.getInstance().editSplitValues();
         
@@ -2397,18 +2450,18 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        TaskExecutor.executeTask(getScene(), () -> {
-            // use first waypoints file to create route in
-            final String routeName = "route" + (waypoints.get(0).getGPXFile().getGPXRoutes().size() + 1);
-            final GPXRoute route = GPXRoute.fromGPXWaypoints(waypoints.get(0).getGPXFile(), waypoints);
-            route.setName("New " + routeName);
-
-            waypoints.get(0).getGPXFile().getGPXRoutes().add(route);
-
-            // force repaint of gpxFileList to show unsaved items
-            refreshGPXFileList();
-        },
-        StatusBar.getInstance());
+        // use first waypoints file to create route in
+        final GPXFile file = waypoints.get(0).getGPXFile();
+        final List<GPXMeasurable> toSelect = changeAndSelect(file, () -> changeLists(LineItemAction.INSERT_MEASURABLES, 1, List.of(file), () -> {
+            final GPXRoute route = GPXRoute.fromGPXWaypoints(file, waypoints);
+            route.setName("New route" + (file.getGPXRoutes().size() + 1));
+            file.getGPXRoutes().add(route);
+        }), UnaryOperator.identity());
+        
+        if (toSelect.contains(file)) {
+            // the new route is part of what is shown
+            showGPXWaypoints(toSelect, true, false);
+        }
     }
     
     private void processGPXMeasurables(final Event event, final ProcessType processType) {

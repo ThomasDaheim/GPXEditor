@@ -113,9 +113,9 @@ public class GPXRoute extends GPXMeasurable {
     public static GPXRoute fromGPXWaypoints(final GPXFile gpxFile, final List<GPXWaypoint> waypoints) {
         final Route route = new Route();
         
-        // add waypoints without cloning
+        // TFE, 20261228: copies - otherwise changes of the route would change the track as well
         waypoints.stream().forEach((t) -> {
-            route.addRoutePoint(t.getWaypoint());
+            route.addRoutePoint(ExtensionCloner.getInstance().deepClone(t.getWaypoint()));
         });
         
         return new GPXRoute(gpxFile, route);
