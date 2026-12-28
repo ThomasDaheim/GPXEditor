@@ -937,6 +937,11 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
                         execScript("removeSearchResult(\"" + curMarker.markerCount + "\");");
                     }
 
+                    // TFE, 20261228: before the waypoint is added - so its height is part of the same undo step (plan 5b)
+                    if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
+                        AssignElevation.getInstance().assignElevations(List.of(newGPXWaypoint));
+                    }
+
                     final String waypoint = addMarkerAndCallback(
                                     newGPXWaypoint,
                                     "",
@@ -948,19 +953,6 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
                     myGPXEditor.insertWaypointsAtPosition(myGPXLineItems.get(0).getGPXFile(), Arrays.asList(newGPXWaypoint), GPXEditor.RelativePosition.BELOW);
 
-                    // TODO: wouldn't it be better to enable UpdateLineItemInformationAction to work on non-assigned items?
-                    // TFE, 20200511: with do/undo this needs to be done after adding to gpxfile
-                    // which itself is done as runlater...
-                    Platform.runLater(() -> {
-                        if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
-                            // assign height - but to clone that has been inserted
-                            final List<GPXWaypoint> waypoints = myGPXLineItems.get(0).getGPXFile().getGPXWaypoints();
-                            AssignElevation.getInstance().assignElevationNoUI(Arrays.asList(waypoints.get(waypoints.size()-1)));
-                        }
-
-                        // redraw height chartsPane
-                        ChartsPane.getInstance().setGPXWaypoints(myGPXLineItems, true);
-                    });
                 }
             } else {
                 myGPXEditor.deleteWaypoints(Arrays.asList(curWaypoint));
@@ -1803,7 +1795,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
             // assign height
             // TFE, 20261226: part of the undo step of the route (plan 5)
-            AssignElevation.getInstance().assignElevationNoUI(Arrays.asList(gpxRoute), false);
+            AssignElevation.getInstance().assignElevations(newGPXWaypoints);
         }
 
         if (!newGPXWaypoints.isEmpty()) {

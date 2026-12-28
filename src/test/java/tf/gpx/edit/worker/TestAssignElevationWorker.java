@@ -40,6 +40,7 @@ import tf.gpx.edit.elevation.ElevationProviderOptions;
 import tf.gpx.edit.elevation.IElevationProvider;
 import tf.gpx.edit.elevation.SRTMDataOptions;
 import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.items.GPXWaypoint;
 
 /**
  * Assigning elevations: which points get one, which tiles are needed (plan 2a).
@@ -86,6 +87,17 @@ public class TestAssignElevationWorker {
                 new SRTMDataOptions(SrtmInterpolation.NEAREST, srtmFolder.toString()),
                 false,
                 GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
+    }
+
+    @Test
+    public void heightWithoutUndoIsSetAtOnce() {
+        // no editor needed, the point isn't in any list yet
+        final GPXWaypoint waypoint = new GPXWaypoint(new GPXFile(), 46.52, -121.9);
+        final GPXAssignElevationWorker worker = worker(ElevationProviderOptions.AssignMode.ALWAYS, Path.of("src/test/resources"));
+        worker.assignElevations(List.of(waypoint));
+
+        Assertions.assertEquals(1, worker.getAssignedHeightCount());
+        Assertions.assertTrue(waypoint.getElevation() > 100, "height " + waypoint.getElevation());
     }
 
     @Test

@@ -256,11 +256,6 @@ public class GPXEditor implements Initializable {
         }
     }
     
-    private static enum FindReplaceClusters {
-        FIND,
-        REPLACE
-    }
-
     private ListChangeListener<GPXWaypoint> gpxWaypointSelectionListener;
 //    private ChangeListener<TreeItem<GPXLineItem>> gpxFileListSelectedItemListener;
     private ListChangeListener<TreeItem<GPXMeasurable>> gpxFileListSelectionListener;
@@ -980,7 +975,8 @@ public class GPXEditor implements Initializable {
             
 //            System.out.println("Showing waypoints for " + selectedItems.size() + " items");
             if (!selectedItems.isEmpty()) {
-                showGPXWaypoints(selectedItems.stream().map((t) -> {
+                // TFE, 20261228: items can be null here as well - e.g. when a file with several selected tracks is closed
+                showGPXWaypoints(selectedItems.stream().filter(Objects::nonNull).map((t) -> {
                     return t.getValue();
                 }).collect(Collectors.toList()), true, true);
             } else {
@@ -1697,6 +1693,22 @@ public class GPXEditor implements Initializable {
         }
     }
     
+    /**
+     * Shows the selected items again after their waypoints have changed. Several calls in a row, e.g. from the parts of
+     * one undo step, draw only once.
+     */
+    public void showChangedWaypoints() {
+        final int change = ++waypointChangeCount;
+        Platform.runLater(() -> {
+            if (change == waypointChangeCount) {
+                // show remaining waypoints
+                showGPXWaypoints(getShownGPXMeasurables(), true, false);
+                // force repaint of gpxFileList to show unsaved items
+                refreshGPXFileList();
+            }
+        });
+    }
+    
     public void showGPXWaypoints(final List<GPXMeasurable> lineItems, final boolean updateViewer, final boolean doFitBounds) {
         // TFE, 20230226: don't do that in case of multiple actions, e.g. for reduce a gpx file with a large number of tracks / routes
         // otherwise, the update is called multiple times - but is only necessary at the end of the whole thing...
@@ -2270,15 +2282,12 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        FindReplaceClusters action;
-        if (ExecuteAlgorithm.getInstance().findOnly()) {
-            action = FindReplaceClusters.FIND;
-        } else {
-            action = FindReplaceClusters.REPLACE;
-        }
+        final boolean findOnly = ExecuteAlgorithm.getInstance().findOnly();
         
         // waypoints can be from different tracksegments!
         final List<GPXTrackSegment> gpxTrackSegments = GPXStructureHelper.getInstance().uniqueGPXTrackSegmentsFromGPXWaypoints(gpxWaypoints.getItems());
+        // TFE, 20261228: of all segments - replacing is one undo step (plan 5b)
+        final List<GPXWaypoint> affectedGPXWaypoints = new ArrayList<>();
         for (GPXTrackSegment gpxTrackSegment : gpxTrackSegments) {
             final List<GPXWaypoint> trackwaypoints = gpxTrackSegment.getCombinedGPXWaypoints(GPXLineItem.GPXLineItemType.GPXTrackSegment);
             if (trackwaypoints.size() < (Integer) GPXEditorPreferences.CLUSTER_COUNT.getAsType()) {
@@ -2292,65 +2301,35 @@ public class GPXEditor implements Initializable {
                             GPXEditorPreferences.CLUSTER_COUNT.getAsType(), 
                             GPXEditorPreferences.CLUSTER_DURATION.getAsType());
 
-//                System.out.println("GPXTrackSegment: " + trackwaypoints.get(0).getCombinedID());
-//                String content = clusters.stream()
-//                                    .map(e -> 
-//                                            LatLongHelper.LatLongToString(e.getCenterPoint().getLatitude(), e.getCenterPoint().getLongitude()) +
-//                                                    ";" + e.getTotalCount() +
-//                                                    ";" + e.getBackwardCount() +
-//                                                    ";" + e.getForwardCount())
-//                                    .collect(Collectors.joining("\n"));
-//                System.out.println(content);
-
-            doFindReplaceStationaries(clusters, trackwaypoints, action);
+            // highlighting is done for center as well - replacing not
+            affectedGPXWaypoints.addAll(waypointsOfClusters(clusters, trackwaypoints, findOnly));
         }
+        
+        if (!findOnly) {
+            // delegate so that do/undo can be used
+            deleteWaypoints(affectedGPXWaypoints);
+            return;
+        }
+        affectedGPXWaypoints.forEach((waypoint) -> waypoint.setHighlight(true));
 
-        // show remaining waypoints
         showGPXWaypoints(getShownGPXMeasurables(), true, false);
         // TFE, 20261223: the rows of the same waypoints aren't updated otherwise - no highlight (finding at the check of plan 4)
         refreshGPXWaypointList();
-        // force repaint of gpxFileList to show unsaved items
-        refreshGPXFileList();
     }
-    private void doFindReplaceStationaries(final List<GPXWaypointNeighbours> clusters, final List<GPXWaypoint> wayPoints, final FindReplaceClusters action) {
-        if (clusters.isEmpty()) {
-            return;
-        }
-                
-        removeGPXWaypointListListener();
 
-        final List<GPXWaypoint> affectedGPXWaypoints = new ArrayList<>();
+    private static List<GPXWaypoint> waypointsOfClusters(final List<GPXWaypointNeighbours> clusters, final List<GPXWaypoint> wayPoints, final boolean withCenter) {
+        final List<GPXWaypoint> result = new ArrayList<>();
         for (GPXWaypointNeighbours cluster : clusters) {
             final int index = cluster.getCenterIndex();
-
-            if (FindReplaceClusters.FIND.equals(action)) {
-                // highlighting is done for center as well - replacing not
-                affectedGPXWaypoints.add(cluster.getCenterPoint());
-            }
-
-            for (int i = index - cluster.getBackwardCount(); i < index; i++) {
-                affectedGPXWaypoints.add(wayPoints.get(i));
-            }
-
-            for (int i = index + cluster.getForwardCount(); i > index; i--) {
-                affectedGPXWaypoints.add(wayPoints.get(i));
+            for (int i = index - cluster.getBackwardCount(); i <= index + cluster.getForwardCount(); i++) {
+                if (withCenter || i != index) {
+                    result.add(wayPoints.get(i));
+                }
             }
         }
-
-        // and now what to do?
-        if (FindReplaceClusters.FIND.equals(action)) {
-            for (GPXWaypoint gpxWaypoint : affectedGPXWaypoints) {
-                gpxWaypoint.setHighlight(true);
-            }
-        } else {
-            // delegate so that do/undo can be used
-            deleteWaypoints(affectedGPXWaypoints);
-        }
-
-        addGPXWaypointListListener();
+        return result;
     }
-    
-    public void centerMapOnWaypoints() {
+        public void centerMapOnWaypoints() {
         final List<GPXWaypoint> waypoints = new ArrayList<>(gpxWaypoints.getSelectionModel().getSelectedItems());
         final GPXWaypoint centerPoint = WaypointClustering.closestToCenter(waypoints);
         
@@ -2422,18 +2401,13 @@ public class GPXEditor implements Initializable {
                 end = rev;
             }
 
-            // replace all that are not center
-            for (Map.Entry<GPXTrackSegment, List<GPXWaypointNeighbours>> entry : clusterMap.entrySet()) {
-                doFindReplaceStationaries(
-                        entry.getValue(), 
-                        entry.getKey().getCombinedGPXWaypoints(GPXLineItem.GPXLineItemType.GPXTrackSegment), 
-                        FindReplaceClusters.REPLACE);
-            }
-
-            // show remaining waypoints
-            showGPXWaypoints(getShownGPXMeasurables(), true, false);
-            // force repaint of gpxFileList to show unsaved items
-            refreshGPXFileList();
+            // replace all that are not center - TFE, 20261228: of all segments in one undo step (plan 5b)
+            deleteWaypoints(clusterMap.entrySet().stream().
+                    flatMap((entry) -> waypointsOfClusters(
+                            entry.getValue(), 
+                            entry.getKey().getCombinedGPXWaypoints(GPXLineItem.GPXLineItemType.GPXTrackSegment), 
+                            false).stream()).
+                    toList());
         },
         StatusBar.getInstance());
     }
@@ -2733,6 +2707,8 @@ public class GPXEditor implements Initializable {
     // support for long-running actions that can happen on different files
     private Map<String, DoUndoActionList> myActionList = new HashMap<>();
     private boolean runningAction = false;
+    // TFE, 20261228: calls of showChangedWaypoints (plan 5b)
+    private int waypointChangeCount = 0;
     
     private String actionKey(final String ... key) {
         if (key == null) {

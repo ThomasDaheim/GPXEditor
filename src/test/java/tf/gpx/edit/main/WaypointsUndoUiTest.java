@@ -34,6 +34,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TreeItem;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
@@ -49,6 +50,7 @@ import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.algorithms.InterpolationParameter;
 import tf.gpx.edit.algorithms.WaypointInterpolation;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXTrack;
@@ -331,5 +333,107 @@ public class WaypointsUndoUiTest {
         run(robot, () -> controller.splitMeasurables(List.of(segment), new SplitValue(SplitValue.SplitType.SplitByDistance, 20000)));
         Assertions.assertEquals(List.of(segment), track.getGPXTrackSegments());
         Assertions.assertEquals(0, steps(file));
+    }
+
+    private static List<GPXWaypoint> allPoints(final GPXFile file) {
+        return List.copyOf(file.getCombinedGPXWaypoints(null));
+    }
+
+    private static TableView<GPXWaypoint> waypointList(final FxRobot robot) {
+        return robot.lookup("#gpxTrackList").query();
+    }
+
+    @Test
+    public void replaceByCenterIsOneStep(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final StringBuilder gpx = new StringBuilder(HEADER).append("<trk><name>T</name>");
+        for (int segment = 0; segment < 2; segment++) {
+            gpx.append("<trkseg>");
+            for (int i = 0; i < 5; i++) {
+                gpx.append("<trkpt lat=\"").append(46.5 + segment * 0.1 + i * 0.0001).append("\" lon=\"11.5\"/>");
+            }
+            gpx.append("</trkseg>");
+        }
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "center.gpx", gpx.append("</trk></gpx>").toString());
+        UndoTestSupport.select(robot, file);
+        final List<GPXWaypoint> before = allPoints(file);
+
+        robot.interact(() -> waypointList(robot).getSelectionModel().selectAll());
+        run(robot, controller::replaceByCenter);
+        file.getGPXTracks().get(0).getGPXTrackSegments().forEach((segment) -> 
+                Assertions.assertTrue(segment.getGPXWaypoints().size() < 5, "points left " + segment.getGPXWaypoints().size()));
+        Assertions.assertEquals(1, steps(file));
+
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(before, allPoints(file));
+        Assertions.assertEquals(before, List.copyOf(waypointList(robot).getItems()));
+    }
+
+    @Test
+    public void stationariesAreOneStep(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        GPXEditorPreferences.CLUSTER_RADIUS.put(50.0);
+        GPXEditorPreferences.CLUSTER_COUNT.put(30);
+        GPXEditorPreferences.CLUSTER_DURATION.put(15);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "stationaries.gpx",
+                Files.readString(Path.of("src/test/resources/testalgorithms.gpx")));
+        UndoTestSupport.select(robot, file.getGPXTracks().get(0), file.getGPXTracks().get(1));
+        final List<GPXWaypoint> before = allPoints(file);
+
+        UndoTestSupport.runAlgorithm(robot, "Find Stationaries", false);
+        WaitForAsyncUtils.waitForFxEvents();
+        Assertions.assertTrue(allPoints(file).size() < before.size(), "points are removed");
+        Assertions.assertEquals(1, steps(file));
+
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(before, allPoints(file));
+    }
+
+    /**
+     * While the file is removed the list reports selected rows without an item - this was a NullPointerException before.
+     */
+    @Test
+    public void closeFileWithSelectedTracks(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "close.gpx",
+                Files.readString(Path.of("src/test/resources/testalgorithms.gpx")));
+        UndoTestSupport.select(robot, file.getGPXTracks().get(0), file.getGPXTracks().get(1));
+
+        run(robot, () -> controller.closeFile(file));
+        Assertions.assertEquals(0, waypointList(robot).getItems().size());
+    }
+
+    // number of points of each line on the map
+    private static String pointsOnMap() {
+        return MapTestSupport.jsString("Object.keys(geoTracks).map(function(id) { return geoTrackLines(id).reduce(function(sum, l) {"
+                + " return sum + l.getLatLngs().length; }, 0); }).join(' ')");
+    }
+
+    @Test
+    public void undoOfReduceRedrawsMap(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final StringBuilder gpx = new StringBuilder(HEADER);
+        for (int track = 0; track < 2; track++) {
+            gpx.append("<trk><name>T").append(track).append("</name><trkseg>");
+            for (int i = 0; i < 6; i++) {
+                gpx.append("<trkpt lat=\"").append(46.5 + i * 0.01).append("\" lon=\"").append(11.5 + track * 0.1).append("\"/>");
+            }
+            gpx.append("</trkseg></trk>");
+        }
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "reduce.gpx", gpx.append("</gpx>").toString());
+        UndoTestSupport.select(robot, file);
+        MapTestSupport.waitFor("both tracks on the map", () -> "6 6".equals(pointsOnMap()));
+
+        UndoTestSupport.runAlgorithm(robot, "Reduce", false);
+        MapTestSupport.waitFor("reduced tracks on the map", () -> "2 2".equals(pointsOnMap()));
+        Assertions.assertEquals(1, steps(file));
+
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(12, allPoints(file).size());
+        MapTestSupport.waitFor("both tracks again", () -> "6 6".equals(pointsOnMap()));
+        Assertions.assertEquals(12, waypointList(robot).getItems().size());
+
+        UndoTestSupport.redo(robot, controller);
+        MapTestSupport.waitFor("reduced again", () -> "2 2".equals(pointsOnMap()));
     }
 }

@@ -27,9 +27,15 @@ package tf.gpx.edit.main;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeTableRow;
@@ -37,6 +43,7 @@ import javafx.scene.control.TreeTableView;
 import org.junit.jupiter.api.Assertions;
 import org.testfx.api.FxRobot;
 import org.testfx.util.WaitForAsyncUtils;
+import tf.gpx.edit.algorithms.ExecuteAlgorithm;
 import tf.gpx.edit.items.GPXMeasurable;
 
 /**
@@ -123,6 +130,43 @@ final class UndoTestSupport {
         });
         WaitForAsyncUtils.waitForFxEvents();
     }
+
+    /**
+     * Runs an algorithm of the menu for the selected items with "Execute" in its dialog.
+     *
+     * @param robot robot of TestFX
+     * @param menu text of the menu entry
+     * @param findOnly true for "Find impacted only"
+     * @throws TimeoutException if the dialog isn't shown or closed
+     */
+    static void runAlgorithm(final FxRobot robot, final String menu, final boolean findOnly) throws TimeoutException {
+        final MenuItem entry = robot.lookup((node) -> node instanceof MenuBar).queryAllAs(MenuBar.class).stream()
+                .map((bar) -> menuItem(List.copyOf(bar.getMenus()), menu)).filter(Objects::nonNull).findFirst().orElseThrow();
+        // a stage - must be created on the JavaFX thread
+        final ExecuteAlgorithm dialog = WaitForAsyncUtils.waitForAsyncFx(10000, ExecuteAlgorithm::getInstance);
+        // returns only after the dialog is closed
+        Platform.runLater(entry::fire);
+        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, dialog::isShowing);
+        robot.interact(() -> {
+            ((CheckBox) dialog.getScene().getRoot().lookup(".check-box")).setSelected(findOnly);
+            dialog.getScene().getRoot().lookupAll(".button").stream()
+                    .filter((node) -> node instanceof Button button && "Execute".equals(button.getText()))
+                    .map(Button.class::cast).findFirst().orElseThrow().fire();
+        });
+        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> !dialog.isShowing());
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static MenuItem menuItem(final List<MenuItem> items, final String text) {
+        for (MenuItem item : items) {
+            final MenuItem found = text.equals(item.getText()) ? item : (item instanceof Menu menu ? menuItem(menu.getItems(), text) : null);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     /**
      * Undo for the selected file - fails if there is nothing to undo.
      *

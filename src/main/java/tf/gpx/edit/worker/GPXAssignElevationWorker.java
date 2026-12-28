@@ -26,7 +26,7 @@
 package tf.gpx.edit.worker;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -128,7 +128,7 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
     public void visitGPXFile(final GPXFile gpxFile) {
         if (gpxWayPoints == null) {
             gpxWayPoints = new HashSet<>(gpxFile.getCombinedGPXWaypoints(null));
-            assignElevation(gpxWayPoints);
+            assignElevations(gpxWayPoints);
         }
     }
 
@@ -136,7 +136,7 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
     public void visitGPXTrack(final GPXTrack gpxTrack) {
         if (gpxWayPoints == null) {
             gpxWayPoints = new HashSet<>(gpxTrack.getCombinedGPXWaypoints(null));
-            assignElevation(gpxWayPoints);
+            assignElevations(gpxWayPoints);
         }
     }
 
@@ -144,7 +144,7 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
     public void visitGPXTrackSegment(final GPXTrackSegment gpxTrackSegment) {
         if (gpxWayPoints == null) {
             gpxWayPoints = new HashSet<>(gpxTrackSegment.getCombinedGPXWaypoints(null));
-            assignElevation(gpxWayPoints);
+            assignElevations(gpxWayPoints);
         }
     }
 
@@ -152,14 +152,14 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
     public void visitGPXRoute(final GPXRoute gpxRoute) {
         if (gpxWayPoints == null) {
             gpxWayPoints = new HashSet<>(gpxRoute.getCombinedGPXWaypoints(null));
-            assignElevation(gpxWayPoints);
+            assignElevations(gpxWayPoints);
         }
     }
 
     @Override
     public void visitGPXWaypoint(GPXWaypoint gpxWayPoint) {
         if (gpxWayPoints == null || !gpxWayPoints.contains(gpxWayPoint)) {
-            assignElevation(new HashSet<>(Arrays.asList(gpxWayPoint)));
+            assignElevations(List.of(gpxWayPoint));
         }
     }
     
@@ -174,7 +174,13 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
         return alwaysAssign || currentElevation == IElevationProvider.NO_ELEVATION;
     }
 
-    private void assignElevation(final Set<GPXWaypoint> gpxWayPoints) {
+    /**
+     * Assigns the elevations of these waypoints with a single lookup - or collects the names of the data files needed for them.
+     * Without undo they are set at once, also for waypoints that aren't in any list yet.
+     *
+     * @param gpxWayPoints waypoints that get an elevation
+     */
+    public void assignElevations(final Collection<GPXWaypoint> gpxWayPoints) {
         // TFE, 20210207: wherever possible do complete list of waypoints!
         if (WorkMode.CHECK_DATA_FILES.equals(myWorkMode)) {
             // file a set with the required data field names
@@ -210,11 +216,16 @@ public class GPXAssignElevationWorker extends GPXEmptyWorker {
                 for (GPXWaypoint gpxWayPoint : assignPoints) {
                     if (assignHeigths.get(i).getLeft()) {
 //                        System.out.println("gpxWayPoint: " + gpxWayPoint + ", elevation: " + elevation);
-                        myEditor.updateLineItemInformation(
-                                Arrays.asList(gpxWayPoint), 
-                                UpdateInformation.HEIGHT, 
-                                assignHeigths.get(i).getRight(), 
-                                myDoUndo);
+                        if (myDoUndo) {
+                            myEditor.updateLineItemInformation(
+                                    List.of(gpxWayPoint), 
+                                    UpdateInformation.HEIGHT, 
+                                    assignHeigths.get(i).getRight(), 
+                                    true);
+                        } else {
+                            // the caller takes care of undo and shows the waypoints
+                            gpxWayPoint.setElevation(assignHeigths.get(i).getRight());
+                        }
                         assignedHeightCount++;
                     } else {
                         noHeightCount++;

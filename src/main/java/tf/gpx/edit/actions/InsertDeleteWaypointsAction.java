@@ -49,9 +49,18 @@ public abstract class InsertDeleteWaypointsAction extends GPXLineItemAction<GPXW
         super(action, editor);
     }
     
+    // don't do a repaint while a longrunning action is ongoing: we don't want to trigger N repaints, its handler takes care of it.
+    // TFE, 20261228: but undo and redo always have to show the change (plan 5b)
+    private boolean isToBeShown() {
+        final boolean result = !isRunningAction;
+        isRunningAction = false;
+        return result;
+    }
+    
     // default implementation for Delete/Insert Waypoints
     protected boolean doDelete() {
         boolean result = true;
+        final boolean showChange = isToBeShown();
         
         TaskExecutor.executeTask(
             myEditor.getScene(), () -> {
@@ -74,14 +83,8 @@ public abstract class InsertDeleteWaypointsAction extends GPXLineItemAction<GPXW
                 myEditor.addGPXWaypointListListener();
                 myEditor.setStatusFromWaypoints();
 
-                // don't do a repaint while a longrunning action is ongoing
-                // we don't want to trigger N repaints
-                // handler of action eeds to take care of repaint in this case
-                if (!isRunningAction) {
-                    // show remaining waypoints
-                    myEditor.showGPXWaypoints(myEditor.getShownGPXMeasurables(), true, false);
-                    // force repaint of gpxFileList to show unsaved items
-                    myEditor.refreshGPXFileList();
+                if (showChange) {
+                    myEditor.showChangedWaypoints();
                 }
             },
             StatusBar.getInstance());
@@ -92,6 +95,7 @@ public abstract class InsertDeleteWaypointsAction extends GPXLineItemAction<GPXW
     // default implementation for Delete/Insert Waypoints
     protected boolean doInsert() {
         boolean result = true;
+        final boolean showChange = isToBeShown();
         
         TaskExecutor.executeTask(
             myEditor.getScene(), () -> {
@@ -109,14 +113,8 @@ public abstract class InsertDeleteWaypointsAction extends GPXLineItemAction<GPXW
                 myEditor.addGPXWaypointListListener();
                 myEditor.setStatusFromWaypoints();
 
-                // don't do a repaint while a longrunning action is ongoing
-                // we don't want to trigger N repaints
-                // handler of action eeds to take care of repaint in this case
-                if (!isRunningAction) {
-                    // show remaining waypoints
-                    myEditor.showGPXWaypoints(myEditor.getShownGPXMeasurables(), true, false);
-                    // force repaint of gpxFileList to show unsaved items
-                    myEditor.refreshGPXFileList();
+                if (showChange) {
+                    myEditor.showChangedWaypoints();
                 }
             },
             StatusBar.getInstance());

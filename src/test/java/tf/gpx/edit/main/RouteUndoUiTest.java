@@ -95,6 +95,8 @@ public class RouteUndoUiTest {
     private static final String EDITABLE = "Object.keys(geoTracks).filter(function(id) { return geoTrackLines(id).some("
             + "function(l) { return l.editEnabled && l.editEnabled(); }); }).length";
 
+    private static final String MARKERS = "Object.keys(geoMarkers).length";
+
     private static int contextMenuClicks = 0;
 
     private GPXEditorManager manager;
@@ -136,9 +138,14 @@ public class RouteUndoUiTest {
 
     // "Add Route" of the context menu - each time at another point: the menu updates its items only if its anchor changes
     private static String addRoute(final FxRobot robot) {
+        final List<String> before = lineIds();
+        fireMapMenu(robot, "Add Route");
+        return lineIds().stream().filter((id) -> !before.contains(id)).findFirst().orElseThrow(() -> new AssertionError("no new line"));
+    }
+
+    private static void fireMapMenu(final FxRobot robot, final String text) {
         final double offset = 7 + 10 * (contextMenuClicks++ % 20);
         final Point2D point = new Point2D(MapTestSupport.webView().getWidth() / 2 + offset, MapTestSupport.webView().getHeight() / 2 + 20);
-        final List<String> before = lineIds();
         robot.interact(() -> {
             final Point2D scene = MapTestSupport.webView().localToScene(point);
             final Point2D screen = MapTestSupport.webView().localToScreen(point);
@@ -149,14 +156,14 @@ public class RouteUndoUiTest {
         final ContextMenu menu = Window.getWindows().stream().filter(ContextMenu.class::isInstance).map(ContextMenu.class::cast)
                 .filter(ContextMenu::isShowing).findFirst().orElseThrow(() -> new AssertionError("no context menu"));
         try {
-            final MenuItem addRoute = menu.getItems().stream().filter(item -> "Add Route".equals(item.getText())).findFirst()
-                    .orElseThrow(() -> new AssertionError("no Add Route"));
-            robot.interact(addRoute::fire);
+            final MenuItem entry = menu.getItems().stream().filter(item -> text.equals(item.getText())).findFirst()
+                    .orElseThrow(() -> new AssertionError("no " + text));
+            robot.interact(entry::fire);
         } finally {
             robot.interact(menu::hide);
         }
-        return lineIds().stream().filter((id) -> !before.contains(id)).findFirst().orElseThrow(() -> new AssertionError("no new line"));
     }
+
     private static List<String> lineIds() {
         return List.of(jsString("Object.keys(geoTracks).join(' ')").split(" "));
     }
@@ -356,9 +363,12 @@ public class RouteUndoUiTest {
         Assertions.assertEquals(1, jsInt(EDITABLE));
     }
 
-    @Test
-    public void heightIsPartOfTheStep(final FxRobot robot) throws TimeoutException, IOException, ReflectiveOperationException {
-        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+    private interface TestWithHeights {
+        void run() throws TimeoutException, IOException;
+    }
+
+    // automatic heights from the tile N46W122
+    private static void withHeights(final TestWithHeights test) throws TimeoutException, IOException, ReflectiveOperationException {
         GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.put(true);
         GPXEditorPreferences.HEIGHT_LOOKUP_MODE.put(ElevationProviderOptions.LookUpMode.SRTM_ONLY.name());
         // read from the preferences only once per JVM
@@ -368,6 +378,16 @@ public class RouteUndoUiTest {
         final Object oldPath = path.get(assignElevation);
         path.set(assignElevation, Path.of("src/test/resources").toAbsolutePath().toString());
         try {
+            test.run();
+        } finally {
+            path.set(assignElevation, oldPath);
+        }
+    }
+
+    @Test
+    public void heightIsPartOfTheStep(final FxRobot robot) throws TimeoutException, IOException, ReflectiveOperationException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        withHeights(() -> {
             final GPXFile file = load(robot, controller);
             final String id = addRoute(robot);
             draw(robot, id, 46.52, -121.90);
@@ -384,9 +404,30 @@ public class RouteUndoUiTest {
             Assertions.assertEquals(1, file.getGPXRoutes().size());
             redo(robot, controller);
             Assertions.assertEquals(heights, file.getGPXRoutes().get(1).getGPXWaypoints().stream().map(GPXWaypoint::getElevation).toList());
-        } finally {
-            path.set(assignElevation, oldPath);
-        }
+        });
+    }
+
+    @Test
+    public void addWaypointWithHeightIsOneStep(final FxRobot robot) throws TimeoutException, IOException, ReflectiveOperationException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        withHeights(() -> {
+            final GPXFile file = load(robot, controller);
+            final int markers = jsInt(MARKERS);
+
+            fireMapMenu(robot, "Add Waypoint");
+            waitFor("new waypoint on the map", () -> jsInt(MARKERS) == markers + 1);
+            Assertions.assertEquals(1, file.getGPXWaypoints().size());
+            final double height = file.getGPXWaypoints().get(0).getElevation();
+            Assertions.assertTrue(height > 100, "height " + height);
+            Assertions.assertEquals(1, steps(file));
+
+            undo(robot, controller);
+            Assertions.assertEquals(0, file.getGPXWaypoints().size());
+            waitFor("waypoint gone from the map", () -> jsInt(MARKERS) == markers);
+            redo(robot, controller);
+            Assertions.assertEquals(height, file.getGPXWaypoints().get(0).getElevation());
+            waitFor("waypoint on the map again", () -> jsInt(MARKERS) == markers + 1);
+        });
     }
 
     @Test

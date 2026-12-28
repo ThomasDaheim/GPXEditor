@@ -60,6 +60,7 @@ import tf.geo.service.SrtmInterpolation;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXLineItem;
+import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.worker.GPXAssignElevationWorker;
 import tf.helper.javafx.AbstractStage;
 import tf.helper.javafx.EnumHelper;
@@ -97,8 +98,6 @@ public class AssignElevation extends AbstractStage  {
     private HostServices myHostServices;
 
     private boolean hasUpdated = false;
-    
-    private boolean noUI = false;
 
     private AssignElevation() {
         super();
@@ -309,7 +308,6 @@ public class AssignElevation extends AbstractStage  {
 
         hasUpdated = false;
 
-        noUI = false;
         downloadResult.setText("");
 
         // in case SRTM_NONE is set, disable srtm related fields
@@ -373,76 +371,63 @@ public class AssignElevation extends AbstractStage  {
         }
     }
     
-    public boolean assignElevationNoUI(final List<? extends GPXLineItem> gpxLineItems) {
-        return assignElevationNoUI(gpxLineItems, true);
-    }
-
     /**
-     * Assigns elevations without any dialog.
+     * Assigns elevations to exactly these waypoints without any dialog, whether they already have one or not. There is no
+     * undo step and nothing is redrawn: that is up to the caller. Waypoints without a result keep their elevation.
      *
-     * @param gpxLineItems items whose waypoints get an elevation
-     * @param doUndo true: with undo steps for the elevations, false: the caller has an undo step for the whole change
+     * @param waypoints waypoints that get an elevation - they don't have to be in a list yet
      * @return true if elevations have been looked up
      */
-    public boolean assignElevationNoUI(final List<? extends GPXLineItem> gpxLineItems, final boolean doUndo) {
-        if (CollectionUtils.isEmpty(gpxLineItems)) {
+    public boolean assignElevations(final List<GPXWaypoint> waypoints) {
+        if (CollectionUtils.isEmpty(waypoints)) {
             // nothing to do
             return false;
         }
         
-        myGPXLineItems = gpxLineItems;
-        
-        hasUpdated = false;
-        
-        noUI = true;
-        
         // TFE, 20210731: we either allow anything besides SRTM or we have SRTM files - otherwise no height will be found
-        if (!ElevationProviderOptions.LookUpMode.SRTM_ONLY.equals(GPXEditorPreferences.HEIGHT_LOOKUP_MODE.getAsType()) ||
-                checkSRTMFiles()) {
-            final GPXAssignElevationWorker visitor = 
-                    new GPXAssignElevationWorker(
-                            new ElevationProviderOptions(myAssignMode),
-                            new SRTMDataOptions(myInterpolation, mySRTMDataPath),
-                            doUndo,
-                            GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES);
-            GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
-
-            hasUpdated = true;
+        if (ElevationProviderOptions.LookUpMode.SRTM_ONLY.equals(GPXEditorPreferences.HEIGHT_LOOKUP_MODE.getAsType())) {
+            final GPXAssignElevationWorker checker = worker(GPXAssignElevationWorker.WorkMode.CHECK_DATA_FILES);
+            checker.assignElevations(waypoints);
+            if (!missingDataFiles(checker).isEmpty()) {
+                return false;
+            }
         }
-
-        return hasUpdated;
+        
+        worker(GPXAssignElevationWorker.WorkMode.ASSIGN_ELEVATION_VALUES).assignElevations(waypoints);
+        return true;
     }
-
+    
+    // without undo
+    private GPXAssignElevationWorker worker(final GPXAssignElevationWorker.WorkMode workMode) {
+        return new GPXAssignElevationWorker(
+                new ElevationProviderOptions(ElevationProviderOptions.AssignMode.ALWAYS),
+                new SRTMDataOptions(myInterpolation, mySRTMDataPath),
+                false,
+                workMode);
+    }
+    
+    // TFE, 20261129: GeoHelper checks the files (exist with the size of a tile) - nothing is remembered, so a
+    // downloaded tile is found right away (plan 2a: the "openelevation after download & rescan" bug)
+    private List<String> missingDataFiles(final GPXAssignElevationWorker checker) {
+        return SrtmFiles.missingTiles(checker.getRequiredSRTMDataFiles(), new SRTMDataOptions(myInterpolation, mySRTMDataPath).getSRTMDataPath()).stream()
+                .map(tile -> tile + HGT_EXT).collect(Collectors.toList());
+    }
     private boolean checkSRTMFiles() {
-        final SRTMDataOptions srtmOptions = new SRTMDataOptions(myInterpolation, mySRTMDataPath);
-
-        final GPXAssignElevationWorker visitor = 
-                new GPXAssignElevationWorker(
-                        new ElevationProviderOptions(myAssignMode),
-                        srtmOptions,
-                        false,
-                        GPXAssignElevationWorker.WorkMode.CHECK_DATA_FILES);
+        final GPXAssignElevationWorker visitor = worker(GPXAssignElevationWorker.WorkMode.CHECK_DATA_FILES);
         GPXStructureHelper.getInstance().runVisitor(myGPXLineItems, visitor);
         
-        // TFE, 20261129: GeoHelper checks the files (exist with the size of a tile) - nothing is remembered, so a
-        // downloaded tile is found right away (plan 2a: the "openelevation after download & rescan" bug)
-        final List<String> missingDataFiles = SrtmFiles.missingTiles(visitor.getRequiredSRTMDataFiles(), srtmOptions.getSRTMDataPath()).stream()
-                .map(tile -> tile + HGT_EXT).collect(Collectors.toList());
+        final List<String> missingDataFiles = missingDataFiles(visitor);
 
-        // TFE, 20250103: we have the option of being called without UI - batter don't do anything stupid with the controls in that case...
-        // TODO: move the logic of checking into separat method / class
-        if (!noUI) {
-            // sorted list of files and mark missing ones
-            fileList.getCheckModel().clearChecks();
-            fileList.getItems().clear();
+        // sorted list of files and mark missing ones
+        fileList.getCheckModel().clearChecks();
+        fileList.getItems().clear();
 
-            final List<String> dataFiles = visitor.getRequiredSRTMDataFiles().stream().map(x -> x + HGT_EXT).collect(Collectors.toList());
+        final List<String> dataFiles = visitor.getRequiredSRTMDataFiles().stream().map(x -> x + HGT_EXT).collect(Collectors.toList());
 
-            fileList.getItems().addAll(dataFiles.stream().sorted(Comparator.naturalOrder()).collect(Collectors.toList()));
-            fileList.getCheckModel().checkAll();
-            for (String missingFile : missingDataFiles) {
-                fileList.getCheckModel().clearCheck(missingFile);
-            }
+        fileList.getItems().addAll(dataFiles.stream().sorted(Comparator.naturalOrder()).collect(Collectors.toList()));
+        fileList.getCheckModel().checkAll();
+        for (String missingFile : missingDataFiles) {
+            fileList.getCheckModel().clearCheck(missingFile);
         }
 
 //        System.setOut(out);

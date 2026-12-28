@@ -30,14 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import javafx.application.Platform;
-import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.Menu;
-import javafx.scene.control.MenuBar;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TreeTableView;
@@ -54,7 +47,6 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
-import tf.gpx.edit.algorithms.ExecuteAlgorithm;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.items.GPXWaypoint;
@@ -101,34 +93,6 @@ public class FindStationariesUiTest {
             """ + points + "</trkseg></trk></gpx>";
     }
 
-    private static MenuItem menuItem(final List<MenuItem> items, final String text) {
-        for (MenuItem item : items) {
-            final MenuItem found = text.equals(item.getText()) ? item : (item instanceof Menu menu ? menuItem(menu.getItems(), text) : null);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
-    }
-
-    private static void findOnly(final FxRobot robot) throws TimeoutException {
-        final MenuItem stationaries = robot.lookup((node) -> node instanceof MenuBar).queryAllAs(MenuBar.class).stream()
-                .map((bar) -> menuItem(List.copyOf(bar.getMenus()), "Find Stationaries")).filter((item) -> item != null).findFirst().orElseThrow();
-        // a stage - must be created on the JavaFX thread
-        final ExecuteAlgorithm dialog = WaitForAsyncUtils.waitForAsyncFx(10000, ExecuteAlgorithm::getInstance);
-        // returns only after the dialog is closed
-        Platform.runLater(stationaries::fire);
-        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, dialog::isShowing);
-        robot.interact(() -> {
-            ((CheckBox) dialog.getScene().getRoot().lookup(".check-box")).setSelected(true);
-            dialog.getScene().getRoot().lookupAll(".button").stream()
-                    .filter((node) -> node instanceof Button button && "Execute".equals(button.getText()))
-                    .map(Button.class::cast).findFirst().orElseThrow().fire();
-        });
-        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> !dialog.isShowing());
-        WaitForAsyncUtils.waitForFxEvents();
-    }
-
     @Test
     public void foundWaypointsAreShownInRed(final FxRobot robot) throws TimeoutException, IOException {
         final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
@@ -145,7 +109,7 @@ public class FindStationariesUiTest {
         final TableView<GPXWaypoint> waypoints = robot.lookup("#gpxTrackList").query();
         Assertions.assertEquals(WALK + STOP + WALK, waypoints.getItems().size());
 
-        findOnly(robot);
+        UndoTestSupport.runAlgorithm(robot, "Find Stationaries", true);
 
         Assertions.assertEquals(WALK + STOP + WALK, waypoints.getItems().size(), "nothing is removed");
         Assertions.assertTrue(waypoints.getItems().filtered(GPXWaypoint::isHighlight).size() >= 30, "stop is found");
