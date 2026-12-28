@@ -48,6 +48,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -111,27 +112,26 @@ import org.apache.commons.lang3.ArrayUtils;
 import tf.exiftool.ExifToolLocator;
 import tf.gpx.edit.actions.ChangeListsAction;
 import tf.gpx.edit.actions.ChangeMetadataAction;
+import tf.gpx.edit.actions.ChangeWaypointsAction;
 import tf.gpx.edit.actions.ConvertMeasurableAction;
 import tf.gpx.edit.actions.DeleteWaypointsAction;
 import tf.gpx.edit.actions.FileLists;
 import tf.gpx.edit.actions.GPXLineItemAction.LineItemAction;
 import tf.gpx.edit.actions.InsertWaypointsAction;
-import tf.gpx.edit.actions.InterpolateWaypointInformationAction;
 import tf.gpx.edit.actions.InvertMeasurablesAction;
 import tf.gpx.edit.actions.InvertSelectedWaypointsAction;
 import tf.gpx.edit.actions.MergeFilesAction;
 import tf.gpx.edit.actions.RenameAction;
-import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.actions.UpdateLineItemInformationAction;
 import tf.gpx.edit.actions.UpdateLineStyleAction;
-import tf.gpx.edit.actions.UpdateWaypointInformationAction;
 import tf.gpx.edit.actions.UpdateWaypointLatLonElevAction;
 import tf.gpx.edit.algorithms.EarthGeometry;
 import tf.gpx.edit.algorithms.ExecuteAlgorithm;
 import tf.gpx.edit.algorithms.GarminCrapFilter;
 import tf.gpx.edit.algorithms.InterpolationParameter;
 import tf.gpx.edit.algorithms.WaypointClustering;
+import tf.gpx.edit.algorithms.WaypointInterpolation;
 import tf.gpx.edit.algorithms.reducer.WaypointReduction;
 import tf.gpx.edit.elevation.AssignElevation;
 import tf.gpx.edit.elevation.FindElevation;
@@ -149,6 +149,7 @@ import tf.gpx.edit.helper.LatLonElev;
 import tf.gpx.edit.helper.LocationHelper;
 import tf.gpx.edit.helper.TaskExecutor;
 import tf.gpx.edit.helper.TimeZoneProvider;
+import tf.gpx.edit.helper.WaypointValues;
 import tf.gpx.edit.image.ImageProvider;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
@@ -1083,10 +1084,17 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        final IDoUndoAction deleteAction = new DeleteWaypointsAction(this, wayPoints);
-        deleteAction.doAction();
-        
-        addDoneAction(deleteAction, wayPoints.get(0).getGPXFile().getUndoKey());
+        byFile(wayPoints).forEach((file, waypointsOfFile) -> {
+            final IDoUndoAction deleteAction = new DeleteWaypointsAction(this, waypointsOfFile);
+            deleteAction.doAction();
+            
+            addDoneAction(deleteAction, file.getUndoKey());
+        });
+    }
+    
+    // TFE, 20261228: changes in several files are one undo step per file (plan 5b)
+    private static <T extends GPXLineItem> Map<GPXFile, List<T>> byFile(final List<T> items) {
+        return items.stream().collect(Collectors.groupingBy(GPXLineItem::getGPXFile, LinkedHashMap::new, Collectors.toList()));
     }
     
     public void insertWaypointsAtPosition(final GPXLineItem target, final List<GPXWaypoint> wayPoints, final RelativePosition position) {
@@ -1122,12 +1130,14 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        final IDoUndoAction updateAction = new UpdateLineItemInformationAction(this, lineItems, info, newValue);
-        updateAction.doAction();
-        
-        if (doUndo) {
-            addDoneAction(updateAction, lineItems.get(0).getGPXFile().getUndoKey());
-        }
+        byFile(lineItems).forEach((file, itemsOfFile) -> {
+            final IDoUndoAction updateAction = new UpdateLineItemInformationAction(this, itemsOfFile, info, newValue);
+            updateAction.doAction();
+            
+            if (doUndo) {
+                addDoneAction(updateAction, file.getUndoKey());
+            }
+        });
     }
     
     public void setWaypointInformation(final List<GPXWaypoint> waypoints, final GPXWaypoint datapoint) {
@@ -1136,10 +1146,25 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        final IDoUndoAction updateAction = new UpdateWaypointInformationAction(this, waypoints, datapoint);
-        updateAction.doAction();
+        changeWaypoints(waypoints, (changed) -> WaypointValues.set(changed, datapoint));
+    }
+    
+    // changes all waypoints at once - only the undo steps are per file
+    private void changeWaypoints(final List<GPXWaypoint> waypoints, final Consumer<List<GPXWaypoint>> change) {
+        // copy: might be the list of the selected ones
+        final Map<GPXFile, List<GPXWaypoint>> waypointsOfFiles = byFile(waypoints);
+        final Map<GPXFile, List<GPXWaypoint>> before = new HashMap<>();
+        waypointsOfFiles.forEach((file, waypointsOfFile) -> before.put(file, ChangeWaypointsAction.copiesOf(waypointsOfFile)));
         
-        addDoneAction(updateAction, waypoints.get(0).getGPXFile().getUndoKey());
+        change.accept(new ArrayList<>(waypoints));
+        
+        waypointsOfFiles.forEach((file, waypointsOfFile) -> {
+            final IDoUndoAction changeAction = new ChangeWaypointsAction(this, waypointsOfFile, before.get(file));
+            // changes nothing, only shows the new values
+            changeAction.doAction();
+            
+            addDoneAction(changeAction, file.getUndoKey());
+        });
     }
     
     public void interpolateWaypointInformation(final List<GPXWaypoint> waypoints, final InterpolationParameter values) {
@@ -1148,10 +1173,7 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        final IDoUndoAction updateAction = new InterpolateWaypointInformationAction(this, waypoints, values);
-        updateAction.doAction();
-        
-        addDoneAction(updateAction, waypoints.get(0).getGPXFile().getUndoKey());
+        changeWaypoints(waypoints, (changed) -> WaypointInterpolation.apply(changed, null, values));
     }
     
     public void updateWaypointLatLonElev(final List<GPXWaypoint> waypoints, final List<LatLonElev> smoothed) {
@@ -1957,10 +1979,12 @@ public class GPXEditor implements Initializable {
 
         // invert items BUT beware what you have already inverted - otherwise you might to invert twice (file & track selected) and end up not inverting
         // so always invert the "highest" node in the hierarchy of selected items - with this you also invert everything below it
-        final IDoUndoAction invertAction = new InvertMeasurablesAction(this, GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables()));
-        invertAction.doAction();
-        
-        addDoneAction(invertAction, getCurrentUndoKey());
+        byFile(GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables())).forEach((file, items) -> {
+            final IDoUndoAction invertAction = new InvertMeasurablesAction(this, items);
+            invertAction.doAction();
+            
+            addDoneAction(invertAction, file.getUndoKey());
+        });
     }
     
     public void convertItems(final Event event) {
@@ -1969,10 +1993,12 @@ public class GPXEditor implements Initializable {
             return;
         }
 
-        final IDoUndoAction convertAction = new ConvertMeasurableAction(this, GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables()));
-        convertAction.doAction();
-        
-        addDoneAction(convertAction, getCurrentUndoKey());
+        byFile(GPXStructureHelper.getInstance().uniqueHierarchyGPXMeasurables(gpxFileList.getSelectedGPXMeasurables())).forEach((file, items) -> {
+            final IDoUndoAction convertAction = new ConvertMeasurableAction(this, items);
+            convertAction.doAction();
+            
+            addDoneAction(convertAction, file.getUndoKey());
+        });
     }
     
     public void playbackItem(final Event event) {
@@ -2208,16 +2234,27 @@ public class GPXEditor implements Initializable {
             return;
         }
        
-        // iterate over selected items
-        final List<GPXMeasurable> selectedItems = gpxFileList.getSelectedGPXMeasurables();
-        final String undoKey = getCurrentUndoKey();
-        // clear selection to avoid listener updates on adding potentially many new items...
-        gpxFileList.getSelectionModel().clearSelection();
-
-        final IDoUndoAction splitAction = new SplitMeasurablesAction(this, selectedItems, splitValue);
-        splitAction.doAction();
+        splitMeasurables(gpxFileList.getSelectedGPXMeasurables(), splitValue);
+    }
+    
+    // after the user has entered the values
+    void splitMeasurables(final List<GPXMeasurable> selectedItems, final SplitValue splitValue) {
+        // TFE, 20200208: how should tracks be splitted???
+        final Map<GPXFile, List<GPXMeasurable>> itemsOfFiles = 
+                byFile(selectedItems.stream().filter((t) -> t.isGPXTrackSegment() || t.isGPXRoute()).toList());
+        if (itemsOfFiles.isEmpty()) {
+            return;
+        }
         
-        addDoneAction(splitAction, undoKey);
+        final Map<GPXMeasurable, List<? extends GPXMeasurable>> newParts = new HashMap<>();
+        // one step after the other: changeLists explains steps in several files as parts of a move
+        final Runnable split = () -> itemsOfFiles.forEach((file, items) -> 
+                changeLists(LineItemAction.SPLIT_MEASURABLES, items.size(), List.of(file), 
+                        () -> items.forEach((item) -> newParts.put(item, GPXStructureHelper.getInstance().replaceByParts(item, splitValue)))));
+        final GPXFile lastFile = selectedItems.getLast().getGPXFile();
+        final List<GPXMeasurable> toSelect = changeAndSelect(lastFile, split, 
+                (selected) -> selected.stream().<GPXMeasurable>flatMap((t) -> newParts.getOrDefault(t, List.of(t)).stream()).toList());
+        showGPXWaypoints(toSelect, true, false);
     }
 
     private void preferences(final Event event) {

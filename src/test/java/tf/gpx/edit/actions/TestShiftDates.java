@@ -34,6 +34,7 @@ import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tf.gpx.edit.helper.WaypointValues;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXWaypoint;
 
@@ -73,14 +74,14 @@ public class TestShiftDates {
     @Test
     public void earlierDateShiftsBack() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
-        UpdateWaypointInformationAction.shiftDates(waypoints, waypoints.get(0).getDate(), time("09:00"));
+        WaypointValues.shiftDates(waypoints, waypoints.get(0).getDate(), time("09:00"));
         Assertions.assertEquals(List.of(time("09:00"), time("09:10"), time("09:30")), dates(waypoints));
     }
 
     @Test
     public void laterDateShiftsForward() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
-        UpdateWaypointInformationAction.shiftDates(waypoints, waypoints.get(0).getDate(), time("11:00"));
+        WaypointValues.shiftDates(waypoints, waypoints.get(0).getDate(), time("11:00"));
         Assertions.assertEquals(List.of(time("11:00"), time("11:10"), time("11:30")), dates(waypoints));
     }
 
@@ -89,7 +90,7 @@ public class TestShiftDates {
     public void waypointWithoutDateStaysWithout() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
         waypoints.get(1).setDate(null);
-        UpdateWaypointInformationAction.shiftDates(waypoints, waypoints.get(0).getDate(), time("09:00"));
+        WaypointValues.shiftDates(waypoints, waypoints.get(0).getDate(), time("09:00"));
         Assertions.assertEquals(time("09:00"), waypoints.get(0).getDate());
         Assertions.assertNull(waypoints.get(1).getDate());
         Assertions.assertEquals(time("09:30"), waypoints.get(2).getDate());
@@ -98,7 +99,7 @@ public class TestShiftDates {
     @Test
     public void clearedDateRemovesDates() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
-        UpdateWaypointInformationAction.shiftDates(waypoints, waypoints.get(0).getDate(), null);
+        WaypointValues.shiftDates(waypoints, waypoints.get(0).getDate(), null);
         waypoints.forEach((waypoint) -> Assertions.assertNull(waypoint.getDate()));
     }
 
@@ -106,7 +107,7 @@ public class TestShiftDates {
     public void noOldDateSetsNewDate() throws IOException {
         final List<GPXWaypoint> waypoints = waypoints();
         waypoints.get(0).setDate(null);
-        UpdateWaypointInformationAction.shiftDates(waypoints, null, time("09:00"));
+        WaypointValues.shiftDates(waypoints, null, time("09:00"));
         Assertions.assertEquals(List.of(time("09:00"), time("09:00"), time("09:00")), dates(waypoints));
         // a shared object would change all of them at once later
         Assertions.assertNotSame(waypoints.get(0).getDate(), waypoints.get(1).getDate());

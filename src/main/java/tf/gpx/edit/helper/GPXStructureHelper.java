@@ -289,6 +289,34 @@ public class GPXStructureHelper {
         return result;
     }
     
+    /**
+     * Splits a segment or route and puts the parts in its place.
+     *
+     * @param item segment or route
+     * @param splitValue where to split
+     * @return the new parts - only the item itself, unchanged, if it is too short to be split
+     */
+    public List<? extends GPXMeasurable> replaceByParts(final GPXMeasurable item, final SplitValue splitValue) {
+        if (item instanceof GPXTrackSegment segment) {
+            return replaceByParts(segment, segment.<GPXTrack>getParent().getGPXTrackSegments(), splitValue);
+        } else {
+            return replaceByParts((GPXRoute) item, item.getGPXFile().getGPXRoutes(), splitValue);
+        }
+    }
+    
+    private <T extends GPXMeasurable> List<T> replaceByParts(final T item, final List<T> siblings, final SplitValue splitValue) {
+        final List<T> parts = splitGPXLineItem(item, splitValue);
+        if (parts.size() < 2) {
+            return List.of(item);
+        }
+        
+        final GPXLineItem parent = item.getParent();
+        parts.forEach((part) -> part.setParent(parent));
+        siblings.addAll(siblings.indexOf(item), parts);
+        deleteFromParent(siblings, List.of(item));
+        return parts;
+    }
+    
     public List<GPXFile> uniqueGPXFilesFromGPXMeasurables(final ObservableList<TreeItem<GPXMeasurable>> selectedItems) {
         // get selected files uniquely from selected items
         return selectedItems.stream().map((item) -> {
