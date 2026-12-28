@@ -428,8 +428,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                                 final MenuItem fileFromMeta = new MenuItem("File from Metadata");
                                 fileFromMeta.setOnAction((ActionEvent event) -> {
                                     if (item.getName() != null && !item.getName().isBlank()) {
-                                        item.getGPXFile().setName(item.getName());
-                                        myGPXEditor.refreshGPXFileList();
+                                        myGPXEditor.renameItem(item.getGPXFile(), item.getName());
                                     }
                                 });
                                 renameItem.getItems().add(fileFromMeta);
@@ -780,10 +779,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                     });
                     nameGPXCol.setOnEditCommit((TreeTableColumn.CellEditEvent<GPXMeasurable, String> t) -> {
                         if (!t.getNewValue().equals(t.getOldValue())) {
-                            final GPXMeasurable item = t.getRowValue().getValue();
-                            item.setName(t.getNewValue());
-                            // force refresh to show unsaved changes
-                            myGPXEditor.refreshGPXFileList();
+                            myGPXEditor.renameItem(t.getRowValue().getValue(), t.getNewValue());
                         }
                     });
                     nameGPXCol.setEditable(true);

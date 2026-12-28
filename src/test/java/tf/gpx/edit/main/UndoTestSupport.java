@@ -26,7 +26,13 @@
 package tf.gpx.edit.main;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeTableRow;
 import javafx.scene.control.TreeTableView;
 import org.junit.jupiter.api.Assertions;
 import org.testfx.api.FxRobot;
@@ -88,6 +94,35 @@ final class UndoTestSupport {
         return null;
     }
 
+    /**
+     * @param robot robot of TestFX
+     * @return texts of all cells shown in the file list and in the list of waypoints
+     */
+    static List<String> shownTexts(final FxRobot robot) {
+        return Stream.concat(robot.lookup(".tree-table-cell").queryAllAs(Labeled.class).stream(), robot.lookup(".table-cell").queryAllAs(Labeled.class).stream()).
+                filter(Labeled::isVisible).map(Labeled::getText).filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * Runs an entry of the context menu of an item in the file list - it has to be shown there.
+     *
+     * @param robot robot of TestFX
+     * @param item item in the file list
+     * @param path texts of the menus and the entry
+     */
+    static void fireMenu(final FxRobot robot, final GPXMeasurable item, final String... path) {
+        robot.interact(() -> {
+            final TreeTableRow<?> row = robot.lookup((node) -> node instanceof TreeTableRow<?> t && t.getItem() == item).queryAs(TreeTableRow.class);
+            List<MenuItem> entries = row.getContextMenu().getItems();
+            MenuItem entry = null;
+            for (String text : path) {
+                entry = entries.stream().filter((t) -> text.equals(t.getText())).findFirst().orElseThrow();
+                entries = entry instanceof Menu menu ? menu.getItems() : List.of();
+            }
+            entry.fire();
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+    }
     /**
      * Undo for the selected file - fails if there is nothing to undo.
      *

@@ -342,14 +342,22 @@ public class GPXFile extends GPXMeasurable {
 
     @Override
     public void setName(final String name) {
+        myGPXFileName = toFileName(name);
+        setHasUnsavedChanges();
+    }
+
+    /**
+     * @param name any name
+     * @return valid file name made of it, with extension
+     */
+    public static String toFileName(final String name) {
         // TFE, 20230501: add extension if not already there
         String newName = name;
         if (!newName.endsWith(GPXFileHelper.FileType.GPX.getExtension())) {
            newName += "." + GPXFileHelper.FileType.GPX.getExtension();
         }
         // TFE, 20230501: make sure we only use valid chars for name
-        myGPXFileName = newName.replaceAll("[^a-zA-Z0-9\\.\\-_#]", "_");
-        setHasUnsavedChanges();
+        return newName.replaceAll("[^a-zA-Z0-9\\.\\-_#]", "_");
     }
 
     /**

@@ -652,10 +652,7 @@ public class GPXWaypointView implements IPreferencesHolder {
                             (TableColumn.CellDataFeatures<GPXWaypoint, String> p) -> new SimpleStringProperty(p.getValue().getName()));
                     nameTrackCol.setOnEditCommit((TableColumn.CellEditEvent<GPXWaypoint, String> t) -> {
                         if (!t.getNewValue().equals(t.getOldValue())) {
-                            final GPXWaypoint item = t.getRowValue();
-                            item.setName(t.getNewValue());
-                            // force refresh to show unsaved changes
-                            myGPXEditor.refreshGPXFileList();
+                            myGPXEditor.renameItem(t.getRowValue(), t.getNewValue());
                         }
                     });
                     nameTrackCol.setEditable(true);

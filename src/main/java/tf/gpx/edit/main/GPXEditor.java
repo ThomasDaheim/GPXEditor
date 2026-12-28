@@ -118,6 +118,7 @@ import tf.gpx.edit.actions.InvertMeasurablesAction;
 import tf.gpx.edit.actions.InvertSelectedWaypointsAction;
 import tf.gpx.edit.actions.MergeDeleteMetadataAction;
 import tf.gpx.edit.actions.MergeFilesAction;
+import tf.gpx.edit.actions.RenameAction;
 import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.actions.UpdateLineItemInformationAction;
@@ -1168,6 +1169,40 @@ public class GPXEditor implements Initializable {
         addDoneAction(updateAction, file.getUndoKey());
     }
 
+    /**
+     * New name for a file, track, route or waypoint - can be undone.
+     *
+     * @param item item to rename
+     * @param newName its new name - files get a valid file name made of it
+     */
+    public void renameItem(final GPXLineItem item, final String newName) {
+        final RenameAction renameAction = new RenameAction(this, item, newName);
+        if (!renameAction.isChange()) {
+            return;
+        }
+        renameAction.doAction();
+        
+        addDoneAction(renameAction, item.getGPXFile().getUndoKey());
+    }
+    
+    /**
+     * Shows the new name of an item in the lists and on the map.
+     *
+     * @param item file, track, route or waypoint
+     */
+    public void showNewName(final GPXLineItem item) {
+        if (!Platform.isFxApplicationThread()) {
+            return;
+        }
+        
+        if (item.isGPXWaypoint()) {
+            updateGPXWaypoints(List.of((GPXWaypoint) item));
+        } else if (!item.isGPXFile()) {
+            // label on the map
+            showGPXWaypoints(getShownGPXMeasurables(), true, false);
+        }
+        refresh();
+    }
     public void updateLineStyle(final LineStyle lineStyle) {
         // TFE, 20261226: with undo - one step per file (plan 5)
         final Map<GPXFile, List<GPXMeasurable>> itemsOfFiles = gpxFileList.getSelectionModel().getSelectedItems().stream().
