@@ -64,7 +64,8 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
         MERGE_FILES,
         CHANGE_ROUTE,
         // TFE, 20261228: plan 5b
-        RENAME_ITEMS;
+        RENAME_ITEMS,
+        MOVE_WAYPOINTS;
         
         @Override
         public String toString() {
@@ -73,6 +74,7 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case INSERT_MEASURABLES:
                     return "Insert";
                 case MOVE_MEASURABLES:
+                case MOVE_WAYPOINTS:
                     return "Move";
                 case DELETE_WAYPOINTS:
                     return "Delete";
@@ -115,6 +117,7 @@ public abstract class GPXLineItemAction<T extends GPXLineItem> extends AbstractD
                 case INVERT_SELECTED_WAYPOINTS:
                 case UPDATE_WAYPOINTS:
                 case SMOOTH_WAYPOINTS:
+                case MOVE_WAYPOINTS:
                     return "waypoints";
                 case UPDATE_LINEITEM_INFORMATION:
                 case RENAME_ITEMS:

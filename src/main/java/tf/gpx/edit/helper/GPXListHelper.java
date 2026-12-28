@@ -27,6 +27,7 @@ package tf.gpx.edit.helper;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -56,6 +57,25 @@ import tf.gpx.edit.items.GPXMeasurable;
  * @author thomas
  */
 public class GPXListHelper {
+    /**
+     * Where to insert items as soon as others have been taken out of the list, e.g. the same ones when they are moved.
+     *
+     * @param siblings list to insert into, still with all its items
+     * @param target item to insert at - if it is taken out itself the items get its place; at the start or at the end if it isn't in the list
+     * @param toRemove items that will be taken out, also of other lists
+     * @param below true for below the target, false for above
+     * @return index in the list without the items to remove
+     */
+    public static int insertPosition(final List<? extends GPXLineItem> siblings, final GPXLineItem target, final Collection<? extends GPXLineItem> toRemove, final boolean below) {
+        int index = siblings.indexOf(target);
+        if (index == -1) {
+            index = below ? siblings.size() : 0;
+        } else if (below && !toRemove.contains(target)) {
+            index++;
+        }
+        return index - (int) siblings.subList(0, index).stream().filter(toRemove::contains).count();
+    }
+
     public static <T extends GPXLineItem> ObservableList<T> concatObservableList(ObservableList<T> into, ObservableList<T> list) {
         return concatObservableList(into, Arrays.asList(list));
     }

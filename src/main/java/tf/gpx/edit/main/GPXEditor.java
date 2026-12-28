@@ -1105,6 +1105,61 @@ public class GPXEditor implements Initializable {
         addDoneAction(insertAction, target.getGPXFile().getUndoKey());
     }
     
+    /**
+     * Moves waypoints to another place - can be undone, one step per changed file. Another file gets copies: after undo in
+     * only one of both files the same waypoint would be in both.
+     *
+     * @param target waypoint to move to or the file, segment or route to move into
+     * @param waypoints waypoints to move, first one first
+     * @param position above or below the target, for files, segments and routes at the start or at the end
+     */
+    public void moveWaypoints(final GPXLineItem target, final List<GPXWaypoint> waypoints, final RelativePosition position) {
+        if (target == null || waypoints.isEmpty()) {
+            // nothing to move...
+            return;
+        }
+        
+        final GPXLineItem newParent = target.isGPXWaypoint() ? target.getParent() : target;
+        final GPXFile newFile = newParent.getGPXFile();
+        final Set<GPXLineItem> parents = new LinkedHashSet<>();
+        parents.add(newParent);
+        waypoints.forEach((waypoint) -> parents.add(waypoint.getParent()));
+        final List<GPXFile> files = parents.stream().map(GPXLineItem::getGPXFile).distinct().toList();
+        final List<GPXTrackSegment> segments = parents.stream().filter(GPXLineItem::isGPXTrackSegment).map(GPXTrackSegment.class::cast).toList();
+        
+        removeGPXWaypointListListener();
+        try {
+            changeLists(LineItemAction.MOVE_WAYPOINTS, waypoints.size(), files, segments, () -> {
+                final List<GPXWaypoint> moved = waypoints.stream().
+                        map((waypoint) -> newFile.equals(waypoint.getGPXFile()) ? waypoint : waypoint.<GPXWaypoint>cloneMe(true)).toList();
+                extendHeader(newFile, waypoints.stream().filter((waypoint) -> waypoint.getWaypoint().getExtensionsParsed() > 0).toList());
+
+                // its fast to look for them here
+                final Set<GPXWaypoint> toRemove = new HashSet<>(waypoints);
+                final int index = GPXListHelper.insertPosition(newParent.getGPXWaypoints(), target, toRemove, RelativePosition.BELOW.equals(position));
+                parents.forEach((parent) -> {
+                    final List<GPXWaypoint> points = new ArrayList<>(parent.getGPXWaypoints());
+                    points.removeAll(toRemove);
+                    if (parent == newParent) {
+                        moved.forEach((waypoint) -> waypoint.setParent(newParent));
+                        points.addAll(index, moved);
+                    }
+                    parent.setGPXWaypoints(points);
+                });
+            });
+        } finally {
+            addGPXWaypointListListener();
+        }
+        setStatusFromWaypoints();
+        showChangedWaypoints();
+    }
+    
+    // TFE, 20200726: need to extend xmnls list in gpxfile in case of extensions copied between different files
+    private static void extendHeader(final GPXFile file, final List<? extends GPXLineItem> itemsWithExtensions) {
+        // TFE, 20261226: no file after ctrl+x
+        itemsWithExtensions.stream().map(GPXEditor::fileOf).filter((t) -> t != null && !file.equals(t)).distinct().forEach(file::extendHeader);
+    }
+    
     public void updateSelectedWaypointsInformation(final UpdateInformation info, final Object newValue, final boolean doUndo) {
         final List<GPXLineItem> selectedWaypoints = new ArrayList<>(gpxWaypoints.getSelectionModel().getSelectedItems());
 
@@ -1497,7 +1552,7 @@ public class GPXEditor implements Initializable {
      * selected afterwards.
      *
      * @param target item to insert at or to insert into
-     * @param items items to insert, last one first
+     * @param items items to insert, first one first
      * @param position above or below the target
      * @param doRemove true to move the items, false to copy them
      */
@@ -1545,82 +1600,38 @@ public class GPXEditor implements Initializable {
             final GPXEditor.RelativePosition position, 
             final boolean doRemove) {
         final List<GPXMeasurable> inserted = new ArrayList<>();
-        for (GPXMeasurable item : items) {
-            final GPXLineItem.GPXLineItemType insertType = item.getType();
-
-            // TFE, 20190822: items a clone since we might loose items after we have removed it
-            final GPXMeasurable insertReal = item.cloneMe(true);
-            if (doRemove && item.getParent() != null) {
-                // remove dragged item from treeitem and gpxlineitem
-                // TFE, 20180810: in case of parent = GPXFile we can't use getChildren since its a combination of different lists...
-                // so we need to get the concret list of children of type :-(
-                // same is true for target later one, so lets have a common method :-)
-                item.getParent().getChildrenOfType(insertType).remove(item);
-            }
-
-            GPXMeasurable locationReal;
-            if (GPXLineItemHelper.isSameTypeAs(target, item)) {
-                locationReal = target.getParent();
-            } else {
-                locationReal = target;
-            }
-
-            final ObservableList childList = locationReal.getChildrenOfType(insertType);
-            // TFE, 20190822: extend for items above & below
-            int insertIndex = childList.indexOf(target);
-            if (insertIndex > -1) {
-                if (GPXEditor.RelativePosition.BELOW.equals(position)) {
-                    insertIndex++;
-                }
-            } else {
-                // target not found - items upfront or at the end
-                if (GPXEditor.RelativePosition.ABOVE.equals(position)) {
-                    insertIndex = 0;
-                } else {
-                    insertIndex = childList.size();
-                }
-            }
-            switch (insertType) {
-                case GPXFile:
-                    // can't drag files into files
-                    break;
-                case GPXMetadata:
-                    // can't drag metadata
-                    break;
-                case GPXTrack:
-                    locationReal.getGPXTracks().add(insertIndex, (GPXTrack) insertReal);
-                    inserted.add(insertReal);
-                    break;
-                case GPXTrackSegment:
-                    locationReal.getGPXTrackSegments().add(insertIndex, (GPXTrackSegment) insertReal);
-                    inserted.add(insertReal);
-                    break;
-                case GPXRoute:
-                    locationReal.getGPXRoutes().add(insertIndex, (GPXRoute) insertReal);
-                    inserted.add(insertReal);
-                    break;
-                default:
-            }
-        }
         
-        // TFE, 20200726: need to extend xmnls list in gpxfile in case of copy between different files
-        if (!inserted.isEmpty()) {
-            // check if we have extensions in measurables from other gpxfiles and therefore might need to copy xmnls
-            final boolean copyXmnls = items.stream().filter((t) -> {
-                return !target.getGPXFile().equals(fileOf(t)) && (t.getExtension().getExtensionsParsed() > 0);
-            }).findFirst().isPresent();
-            
-            if (copyXmnls) {
-                // TFE, 20261226: no file after ctrl+x
-                items.stream().map(GPXEditor::fileOf).filter(Objects::nonNull).distinct().forEach((t) -> {
-                    target.getGPXFile().extendHeader(t);
-                });
+        // files and metadata can't be inserted
+        final Map<GPXLineItem.GPXLineItemType, List<GPXMeasurable>> itemsOfTypes = items.stream().
+                filter((t) -> t.isGPXTrack() || t.isGPXTrackSegment() || t.isGPXRoute()).
+                collect(Collectors.groupingBy(GPXMeasurable::getType, LinkedHashMap::new, Collectors.toList()));
+        // before anything is removed from its file
+        extendHeader(target.getGPXFile(), itemsOfTypes.values().stream().flatMap(List::stream).
+                filter((t) -> t.getExtension().getExtensionsParsed() > 0).toList());
+        
+        itemsOfTypes.forEach((type, itemsOfType) -> {
+            final GPXMeasurable location = GPXLineItemHelper.isSameTypeAs(target, itemsOfType.get(0)) ? target.getParent() : target;
+            // TFE, 20180810: in case of parent = GPXFile we can't use getChildren since its a combination of different lists...
+            // so we need to get the concret list of children of type :-(
+            final ObservableList<GPXMeasurable> siblings = ObjectsHelper.uncheckedCast(location.getChildrenOfType(type));
+
+            // TFE, 20261228: place found only once, for all items - they keep their order (plan 5b)
+            int index = GPXListHelper.insertPosition(siblings, target, doRemove ? itemsOfType : List.of(), RelativePosition.BELOW.equals(position));
+            // TFE, 20190822: items a clone since we might loose items after we have removed it
+            final List<GPXMeasurable> clones = itemsOfType.stream().map((t) -> t.<GPXMeasurable>cloneMe(true)).toList();
+            if (doRemove) {
+                itemsOfType.stream().filter((t) -> t.getParent() != null).
+                        forEach((t) -> t.<GPXLineItem>getParent().getChildrenOfType(type).remove(t));
             }
-        }
+            for (GPXMeasurable clone : clones) {
+                siblings.add(index, clone);
+                index++;
+            }
+            inserted.addAll(clones);
+        });
 
         return inserted;
     }
-
     private void initBottomPane() {
         statusBox.setPadding(new Insets(5, 5, 5, 5));
         statusBox.setAlignment(Pos.CENTER_LEFT);

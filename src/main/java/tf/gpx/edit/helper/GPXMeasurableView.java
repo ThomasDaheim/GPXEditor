@@ -31,7 +31,6 @@ import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
@@ -52,6 +51,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -502,7 +502,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                     final Dragboard db = row.startDragAndDrop(TransferMode.MOVE);
 
                     db.setDragView(row.snapshot(null, null));
-                    AppClipboard.getInstance().addContent(DRAG_AND_DROP, FXCollections.observableArrayList(myTreeTableView.getSelectionModel().getSelectedItems()));
+                    AppClipboard.getInstance().addContent(DRAG_AND_DROP, getSelectedItemsInOrder());
                     
                     // dragboard needs dummy content...
                     final ClipboardContent cc = new ClipboardContent();
@@ -613,7 +613,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                             // filter out file & metadata - those can't be copy & paste - is done in insertMeasureablesAtPosition
                             // no cloning done here since we store TreeItem<GPXMeasurable> to be able to do "isParent" check on paste
                             // TFE, 20200405: clever cloning :-)
-                            AppClipboard.getInstance().addContent(COPY_AND_PASTE, FXCollections.observableArrayList(myTreeTableView.getSelectionModel().getSelectedItems()));
+                            AppClipboard.getInstance().addContent(COPY_AND_PASTE, getSelectedItemsInOrder());
                         }
                         
                         // TFE, 2018061: CNTRL+X and SHFT+DEL, DEL delete entries, CNTRL+C doesn't
@@ -915,6 +915,12 @@ public class GPXMeasurableView implements IPreferencesHolder {
         }
     }
     
+    // TFE, 20261228: as shown in the tree and not as selected - that's how they are inserted (plan 5b)
+    private ObservableList<TreeItem<GPXMeasurable>> getSelectedItemsInOrder() {
+        return myTreeTableView.getSelectionModel().getSelectedItems().stream().
+                sorted(Comparator.comparingInt(myTreeTableView::getRow)).collect(Collectors.toCollection(FXCollections::observableArrayList));
+    }
+    
     private TreeTableRow<GPXMeasurable> getRowToCheckForDragDrop(final TreeTableRow<GPXMeasurable> row) {
         TreeTableRow<GPXMeasurable> result;
         
@@ -1001,29 +1007,24 @@ public class GPXMeasurableView implements IPreferencesHolder {
             // get dragged item and item drop on to
             final List<TreeItem<GPXMeasurable>> selection = ObjectsHelper.uncheckedCast(AppClipboard.getInstance().getContent(dataFormat));
             if (!selection.isEmpty()) {
-                // work from bottom to top - otherwise delete will mess up things
-                Collections.reverse(selection);
-
                 final List<GPXMeasurable> items =
                 selection.stream().map((t) -> {
                         return t.getValue();
                     }).collect(Collectors.toList());
 
                 // TFE, 2020402: support CNTRL + DRAG
-                myGPXEditor.insertMeasureablesAtPosition(target, items, relativePosition, !myGPXEditor.isCntrlPressed());
+                // TFE, 20261228: paste always copies, also with the insert key (plan 5b)
+                myGPXEditor.insertMeasureablesAtPosition(target, items, relativePosition, DRAG_AND_DROP.equals(dataFormat) && !myGPXEditor.isCntrlPressed());
             }
         } else if (AppClipboard.getInstance().hasContent(tableViewFormat)) {
             final GPXMeasurable target = item.getValue();
 
             final List<GPXWaypoint> waypoints = ObjectsHelper.uncheckedCast(AppClipboard.getInstance().getContent(tableViewFormat));
-            myGPXEditor.insertWaypointsAtPosition(
-                    target,
-                    waypoints, 
-                    // always insert @ start of waypoints
-                    GPXEditor.RelativePosition.ABOVE);
-
+            // always insert @ start of waypoints
             if (GPXWaypointView.DRAG_AND_DROP.equals(tableViewFormat) && !myGPXEditor.isCntrlPressed()) {
-                myGPXEditor.deleteSelectedWaypoints();
+                myGPXEditor.moveWaypoints(target, waypoints, GPXEditor.RelativePosition.ABOVE);
+            } else {
+                myGPXEditor.insertWaypointsAtPosition(target, waypoints, GPXEditor.RelativePosition.ABOVE);
             }
         } else if (AppClipboard.getInstance().hasFiles()) {
             final List<File> files = new ArrayList<>();
@@ -1070,9 +1071,6 @@ public class GPXMeasurableView implements IPreferencesHolder {
         if (AppClipboard.getInstance().hasContent(dataFormat)) {
             // get dragged item and item drop on to
             final List<TreeItem<GPXMeasurable>> selection = ObjectsHelper.uncheckedCast(AppClipboard.getInstance().getContent(dataFormat));
-            // work from bottom to top - otherwise delete will mess up things
-            Collections.reverse(selection);
-
             final List<GPXMeasurable> items =
             selection.stream().map((t) -> {
                     return t.getValue();

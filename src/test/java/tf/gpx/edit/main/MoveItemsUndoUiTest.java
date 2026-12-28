@@ -29,8 +29,15 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import javafx.event.Event;
+import javafx.scene.control.Control;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Assertions;
@@ -407,5 +414,204 @@ public class MoveItemsUndoUiTest {
         waitFor("lines with the inserted track", () -> polylines() == 8);
         Assertions.assertEquals(3, fx(() -> UndoTestSupport.fileList(robot).getRoot().getChildren().get(1).getChildren().stream()
                 .filter((item) -> item.getValue().isGPXTrack()).count()));
+    }
+
+    private GPXFile loadTracks(final FxRobot robot, final GPXEditor controller, final String name, final String... tracks) throws IOException {
+        return loadGpx(robot, controller, folder, name, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
+                + Stream.of(tracks).map(TRACK::formatted).collect(Collectors.joining()) + "</gpx>\n");
+    }
+
+    private static void press(final FxRobot robot, final Control list, final KeyCode key, final boolean shift, final boolean control) {
+        robot.interact(() -> Event.fireEvent(list, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, shift, control, false, false)));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    @Test
+    public void severalItemsKeepTheirOrder(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile a = loadTracks(robot, controller, "a.gpx", "1", "2", "3", "4");
+        final GPXFile b = loadTracks(robot, controller, "b.gpx", "B");
+        final List<GPXMeasurable> items = List.of(a.getGPXTracks().get(0), a.getGPXTracks().get(1));
+        final GPXTrack fourth = a.getGPXTracks().get(3);
+        select(robot, a);
+
+        assertInsert(robot, controller, fourth, items, GPXEditor.RelativePosition.ABOVE, false, a, List.of("1", "2", "3", "1", "2", "4"));
+        undo(robot, controller);
+        assertInsert(robot, controller, fourth, items, GPXEditor.RelativePosition.BELOW, false, a, List.of("1", "2", "3", "4", "1", "2"));
+        undo(robot, controller);
+        assertInsert(robot, controller, fourth, items, GPXEditor.RelativePosition.ABOVE, true, a, List.of("3", "1", "2", "4"));
+        undo(robot, controller);
+        assertInsert(robot, controller, fourth, items, GPXEditor.RelativePosition.BELOW, true, a, List.of("3", "4", "1", "2"));
+        undo(robot, controller);
+        // onto one of them
+        assertInsert(robot, controller, items.get(1), List.of(items.get(0), items.get(1), fourth), GPXEditor.RelativePosition.ABOVE, true, a, List.of("1", "2", "4", "3"));
+        undo(robot, controller);
+        Assertions.assertEquals(List.of("1", "2", "3", "4"), tracks(a));
+
+        assertInsert(robot, controller, b, items, GPXEditor.RelativePosition.ABOVE, false, b, List.of("1", "2", "B"));
+        undo(robot, controller);
+        assertInsert(robot, controller, b, items, GPXEditor.RelativePosition.BELOW, true, b, List.of("B", "1", "2"));
+        Assertions.assertEquals(List.of("3", "4"), tracks(a));
+    }
+    private static void assertInsert(final FxRobot robot, final GPXEditor controller, final GPXMeasurable target, final List<GPXMeasurable> items,
+            final GPXEditor.RelativePosition position, final boolean doRemove, final GPXFile file, final List<String> expected) {
+        robot.interact(() -> controller.insertMeasureablesAtPosition(target, items, position, doRemove));
+        WaitForAsyncUtils.waitForFxEvents();
+        Assertions.assertEquals(expected, tracks(file));
+    }
+
+    @Test
+    public void pasteTwiceKeepsOrder(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadTracks(robot, controller, "a.gpx", "1", "2");
+        // selected in another order than in the tree
+        select(robot, file.getGPXTracks().get(1), file.getGPXTracks().get(0));
+
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.C, false, true);
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.V, false, true);
+        Assertions.assertEquals(List.of("1", "2", "1", "2"), tracks(file));
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.V, false, true);
+        Assertions.assertEquals(List.of("1", "2", "1", "2", "1", "2"), tracks(file));
+        Assertions.assertEquals(2, steps(file));
+    }
+
+    @Test
+    public void insertKeyCopies(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadTracks(robot, controller, "a.gpx", "1", "2");
+        select(robot, file.getGPXTracks().get(0));
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.C, false, true);
+
+        select(robot, file.getGPXTracks().get(1));
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.INSERT, false, false);
+        Assertions.assertEquals(List.of("1", "1", "2"), tracks(file));
+        undo(robot, controller);
+
+        select(robot, file.getGPXTracks().get(1));
+        press(robot, UndoTestSupport.fileList(robot), KeyCode.INSERT, true, false);
+        Assertions.assertEquals(List.of("1", "2", "1"), tracks(file));
+    }
+
+    private static final String POINTS = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+              <rte><name>R</name><rtept lat="46.990" lon="11.000"/><rtept lat="46.990" lon="11.010"/></rte>
+              <trk><name>T</name><trkseg>
+                <trkpt lat="47.000" lon="11.000"/><trkpt lat="47.001" lon="11.000"/>
+                <trkpt lat="47.002" lon="11.000"/><trkpt lat="47.003" lon="11.000"/>
+              </trkseg></trk>
+            </gpx>
+            """;
+
+    private static GPXTrackSegment segment(final GPXFile file) {
+        return file.getGPXTracks().get(0).getGPXTrackSegments().get(0);
+    }
+
+    private static void move(final FxRobot robot, final GPXEditor controller, final GPXLineItem target, final List<GPXWaypoint> waypoints,
+            final GPXEditor.RelativePosition position) {
+        robot.interact(() -> controller.moveWaypoints(target, waypoints, position));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static TableView<GPXWaypoint> waypointList(final FxRobot robot) {
+        return robot.lookup("#gpxTrackList").query();
+    }
+
+    @Test
+    public void moveWaypointsWithinSegment(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        final GPXTrackSegment segment = segment(file);
+        final List<GPXWaypoint> before = List.copyOf(segment.getGPXWaypoints());
+        final List<GPXWaypoint> after = List.of(before.get(2), before.get(3), before.get(0), before.get(1));
+        select(robot, file.getGPXTracks().get(0));
+
+        move(robot, controller, before.get(0), before.subList(2, 4), GPXEditor.RelativePosition.ABOVE);
+        // the same objects
+        Assertions.assertEquals(after, segment.getGPXWaypoints());
+        Assertions.assertEquals(after, List.copyOf(waypointList(robot).getItems()));
+        Assertions.assertEquals(1, steps(file));
+
+        undo(robot, controller);
+        Assertions.assertEquals(before, segment.getGPXWaypoints());
+        Assertions.assertEquals(before, List.copyOf(waypointList(robot).getItems()));
+        redo(robot, controller);
+        Assertions.assertEquals(after, segment.getGPXWaypoints());
+        undo(robot, controller);
+
+        // into the route of the same file
+        final GPXRoute route = file.getGPXRoutes().get(0);
+        move(robot, controller, route, before.subList(1, 3), GPXEditor.RelativePosition.BELOW);
+        Assertions.assertEquals(before.subList(1, 3), route.getGPXWaypoints().subList(2, 4));
+        Assertions.assertEquals(List.of(before.get(0), before.get(3)), segment.getGPXWaypoints());
+        Assertions.assertSame(route, before.get(1).getParent());
+        Assertions.assertEquals(1, steps(file));
+        undo(robot, controller);
+        Assertions.assertEquals(before, segment.getGPXWaypoints());
+        Assertions.assertSame(segment, before.get(1).getParent());
+        Assertions.assertEquals(2, route.getGPXWaypoints().size());
+    }
+
+    @Test
+    public void moveWaypointsBetweenFiles(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile a = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        final GPXFile b = loadGpx(robot, controller, folder, "b.gpx", POINTS);
+        final List<GPXWaypoint> before = List.copyOf(segment(a).getGPXWaypoints());
+        select(robot, a);
+
+        move(robot, controller, segment(b), before.subList(0, 2), GPXEditor.RelativePosition.ABOVE);
+        Assertions.assertEquals(before.subList(2, 4), segment(a).getGPXWaypoints());
+        Assertions.assertEquals(List.of(47.0, 47.001, 47.0, 47.001, 47.002, 47.003), segment(b).getGPXWaypoints().stream().map(GPXWaypoint::getLatitude).toList());
+        Assertions.assertEquals(1, steps(a));
+        Assertions.assertEquals(1, steps(b));
+        assertNoMessage();
+
+        undo(robot, controller);
+        assertMessage(robot, "Undo", "Move undone in \"a.gpx\" only",
+                "Moving items between files is one undo step per file. To undo the move completely, select \"b.gpx\" and press Ctrl+Z there as well"
+                + " (later changes in that file are undone first).");
+        Assertions.assertEquals(before, segment(a).getGPXWaypoints());
+        // each file has its own points
+        segment(a).getGPXWaypoints().forEach((point) -> Assertions.assertSame(a, point.getGPXFile()));
+        segment(b).getGPXWaypoints().forEach((point) -> Assertions.assertSame(b, point.getGPXFile()));
+
+        select(robot, b);
+        undo(robot, controller);
+        Assertions.assertEquals(4, segment(b).getGPXWaypoints().size());
+        assertNoMessage();
+    }
+
+    @Test
+    public void moveWaypointsOntoThemselves(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        final List<GPXWaypoint> before = List.copyOf(segment(file).getGPXWaypoints());
+        select(robot, file);
+
+        move(robot, controller, before.get(2), List.of(before.get(0), before.get(2)), GPXEditor.RelativePosition.ABOVE);
+        Assertions.assertEquals(List.of(before.get(1), before.get(0), before.get(2), before.get(3)), segment(file).getGPXWaypoints());
+        undo(robot, controller);
+        move(robot, controller, before.get(3), List.of(before.get(1), before.get(3)), GPXEditor.RelativePosition.BELOW);
+        Assertions.assertEquals(List.of(before.get(0), before.get(2), before.get(1), before.get(3)), segment(file).getGPXWaypoints());
+    }
+
+    @Test
+    public void pastedWaypointsKeepTheirOrder(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        select(robot, file.getGPXTracks().get(0));
+        robot.interact(() -> {
+            waypointList(robot).getSelectionModel().clearSelection();
+            waypointList(robot).getSelectionModel().select(2);
+            waypointList(robot).getSelectionModel().select(1);
+        });
+
+        press(robot, waypointList(robot), KeyCode.C, false, true);
+        robot.interact(() -> waypointList(robot).getSelectionModel().clearAndSelect(0));
+        press(robot, waypointList(robot), KeyCode.V, false, true);
+        Assertions.assertEquals(List.of(47.001, 47.002, 47.0, 47.001, 47.002, 47.003), 
+                segment(file).getGPXWaypoints().stream().map(GPXWaypoint::getLatitude).toList());
     }
 }

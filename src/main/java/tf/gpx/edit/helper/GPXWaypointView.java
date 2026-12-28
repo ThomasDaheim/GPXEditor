@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.DoubleProperty;
@@ -390,11 +391,8 @@ public class GPXWaypointView implements IPreferencesHolder {
                     // use info from statusbar
 //                    db.setDragView(row.snapshot(null, null));
                     db.setDragView(StatusBar.getInstance().snapshot(null, null));
-                    final ObservableList<GPXWaypoint> items =
-                        myTableView.getSelectionModel().getSelectedItems().stream().map((t) -> {
-                                return t.<GPXWaypoint>cloneMe(true);
-                            }).collect(Collectors.toCollection(FXCollections::observableArrayList));
-                    AppClipboard.getInstance().addContent(DRAG_AND_DROP, items);
+                    // TFE, 20261228: the waypoints themselves - they are moved, copies are made when they are inserted (plan 5b)
+                    AppClipboard.getInstance().addContent(DRAG_AND_DROP, getSelectedItemsInOrder().collect(Collectors.toCollection(FXCollections::observableArrayList)));
                     
                     // dragboard needs dummy content...
                     final ClipboardContent cc = new ClipboardContent();
@@ -474,7 +472,7 @@ public class GPXWaypointView implements IPreferencesHolder {
                         // TFE, 20190812: add clone to clipboardWayPoints
                         // TFE, 20200405: clever cloning :-)
                         final ObservableList<GPXWaypoint> items =
-                            myTableView.getSelectionModel().getSelectedItems().stream().map((t) -> {
+                            getSelectedItemsInOrder().map((t) -> {
                                     return t.<GPXWaypoint>cloneMe(true);
                                 }).collect(Collectors.toCollection(FXCollections::observableArrayList));
                         AppClipboard.getInstance().addContent(COPY_AND_PASTE, items);
@@ -733,6 +731,11 @@ public class GPXWaypointView implements IPreferencesHolder {
         }
     }
     
+    // as shown in the list and not as selected
+    private Stream<GPXWaypoint> getSelectedItemsInOrder() {
+        return myTableView.getSelectionModel().getSelectedIndices().stream().sorted().map(myTableView.getItems()::get);
+    }
+    
     private TableRow<GPXWaypoint> getRowToCheckForDragDrop(final TableRow<GPXWaypoint> row) {
         TableRow<GPXWaypoint> result;
         
@@ -763,13 +766,10 @@ public class GPXWaypointView implements IPreferencesHolder {
         if (AppClipboard.getInstance().hasContent(dataFormat)) {
             final List<GPXWaypoint> waypoints = ObjectsHelper.uncheckedCast(AppClipboard.getInstance().getContent(dataFormat));
 
-            myGPXEditor.insertWaypointsAtPosition(
-                    target,
-                    waypoints, 
-                    relativePosition);
-            
             if (DRAG_AND_DROP.equals(dataFormat) && !myGPXEditor.isCntrlPressed()) {
-                myGPXEditor.deleteSelectedWaypoints();
+                myGPXEditor.moveWaypoints(target, waypoints, relativePosition);
+            } else {
+                myGPXEditor.insertWaypointsAtPosition(target, waypoints, relativePosition);
             }
         }
     }
