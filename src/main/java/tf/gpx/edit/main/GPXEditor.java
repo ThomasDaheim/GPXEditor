@@ -1761,7 +1761,8 @@ public class GPXEditor implements Initializable {
                     // use sortedlist in between to getAsString back to original state for unsorted
                     // http://fxexperience.com/2013/08/returning-a-tableview-back-to-an-unsorted-state-in-javafx-8-0/
                     final List<ObservableList<GPXWaypoint>> waypoints = new ArrayList<>();
-                    for (GPXLineItem lineItem : lineItems) {
+                    // TFE, 20261228: only once if a file and its tracks are selected, e.g. with shift + click
+                    for (GPXLineItem lineItem : uniqueItems) {
                         waypoints.add(lineItem.getCombinedGPXWaypoints(null));
                     }
                     // TODO: automated refresh after insert / delete not working

@@ -469,4 +469,21 @@ public class WaypointsUndoUiTest {
         UndoTestSupport.redo(robot, controller);
         Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(waypoint.getLinks()));
     }
+
+    /**
+     * Shift and click also selects the tracks between two files - their points are shown with the file already.
+     */
+    @Test
+    public void pointsOfFileAndItsTrackAreShownOnce(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final List<GPXFile> files = loadTwo(robot, controller, GPX);
+        final TableView<GPXWaypoint> list = robot.lookup("#gpxTrackList").query();
+
+        UndoTestSupport.select(robot, files.get(0), files.get(0).getGPXTracks().get(0), files.get(1));
+        Assertions.assertEquals(Stream.concat(points(files.get(0)).stream(), points(files.get(1)).stream()).toList(), List.copyOf(list.getItems()));
+
+        // different tracks are still shown both
+        UndoTestSupport.select(robot, files.get(0).getGPXTracks().get(0), files.get(1).getGPXTracks().get(0));
+        Assertions.assertEquals(8, list.getItems().size());
+    }
 }
