@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IllegalFormatException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -1200,6 +1201,17 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         myGPXLineItems = lineItems;
         final int drawing = ++drawingCount;
 
+        // TFE, 20261228: ends drawing a route as well (plan 5b)
+        if (isRouteStepOpen() && isDrawingRoute && routes.containsKey(openRoute) && routes.get(openRoute).getGPXWaypoints().size() < 2) {
+            // later: this might be called while the selection of the file list changes
+            final ChangeListsAction step = openRouteStep;
+            Platform.runLater(() -> {
+                if (step == openRouteStep && isRouteStepOpen()) {
+                    removeUnfinishedRoute();
+                }
+            });
+        }
+
         if (isDisabled()) {
             return;
         }
@@ -1740,9 +1752,13 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             return;
         }
         
-        final boolean isOpen = openRouteStep != null && marker.equals(openRoute) && 
-                openRouteChangeCount == DoUndoManager.getInstance().changeCountProperty().get();
+        final boolean isOpen = isRouteStepOpen() && marker.equals(openRoute);
         final boolean isDrawing = isOpen && isDrawingRoute;
+        
+        if (isDrawing && DRAWING_END.equals(event) && latlongs.size() < 2) {
+            removeUnfinishedRoute();
+            return;
+        }
         
         // the line on the map might have fewer points than the route
         if (!toPositions(latlongs).equals(shownRoutePositions.get(marker))) {
@@ -1762,40 +1778,55 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
         }
     }
     
+    // any other change, undo or redo closes the step
+    private boolean isRouteStepOpen() {
+        return openRouteStep != null && openRouteChangeCount == DoUndoManager.getInstance().changeCountProperty().get();
+    }
+    
+    // TFE, 20261228: drawing has ended with less than two points - as if it had never been started (plan 5b)
+    private void removeUnfinishedRoute() {
+        final ChangeListsAction step = openRouteStep;
+        openRouteStep = null;
+        if (DoUndoManager.getInstance().removeLastDoneAction(step, step.getFile().getUndoKey())) {
+            step.undoAction();
+        }
+    }
+    
     // new undo step for the change - it stays open for what belongs to it as well
     private void startRouteStep(final String route, final boolean isDrawing, final GPXFile gpxFile, final Runnable change) {
         final List<ChangeListsAction> steps = myGPXEditor.changeLists(LineItemAction.CHANGE_ROUTE, 1, List.of(gpxFile), change);
         openRouteStep = steps.isEmpty() ? null : steps.get(0);
         openRoute = route;
         isDrawingRoute = isDrawing;
-        // any other change, undo or redo closes the step
         openRouteChangeCount = DoUndoManager.getInstance().changeCountProperty().get();
     }
     
     private void setPointsOfRoute(final String marker, final GPXRoute gpxRoute, final List<LatLonElev> latlongs) {
-        final List<GPXWaypoint> newGPXWaypoints = new ArrayList<>();
-        int i = 1;
-        for (LatLonElev latlong : latlongs) {
-            final GPXWaypoint newGPXWaypoint = new GPXWaypoint(gpxRoute, latlong.getLatitude(), latlong.getLongitude());
-            newGPXWaypoint.setNumber(i);
-            newGPXWaypoints.add(newGPXWaypoint);
-            i++;
-        }
+        // TFE, 20261228: all other points stay as they are, also those that aren't drawn (plan 5b)
+        final Set<GPXWaypoint> oldGPXWaypoints = new HashSet<>(gpxRoute.getGPXWaypoints());
+        // points that have left the route aren't of any help - it is about to be drawn again
+        final List<GPXWaypoint> drawnPoints = shownLinePoints.getOrDefault(marker, List.of());
+        final List<GPXWaypoint> shown = oldGPXWaypoints.containsAll(drawnPoints) ? drawnPoints : List.of();
+        final List<GPXWaypoint> newGPXWaypoints = mergeRoutePoints(gpxRoute, shown, latlongs);
+        final List<GPXWaypoint> changedGPXWaypoints = newGPXWaypoints.stream().filter((t) -> !oldGPXWaypoints.contains(t)).toList();
+        final Set<GPXWaypoint> onLine = new HashSet<>(shown);
+        onLine.addAll(changedGPXWaypoints);
+        final List<GPXWaypoint> linePoints = newGPXWaypoints.stream().filter(onLine::contains).toList();
 
         // remove old start / end markers and selected points
         removeMarkersOfRoute(gpxRoute);
         
         gpxRoute.setGPXWaypoints(newGPXWaypoints);
         // the line has these points already
-        shownLinePoints.put(marker, newGPXWaypoints);
-        shownRoutePositions.put(marker, positionsOf(newGPXWaypoints));
-        registerPointsOfRoute(newGPXWaypoints);
+        shownLinePoints.put(marker, linePoints);
+        shownRoutePositions.put(marker, positionsOf(linePoints));
+        registerPointsOfRoute(linePoints);
         
         // TFE, update only after setting new waypoints...
         if (GPXEditorPreferences.AUTO_ASSIGN_HEIGHT.getAsType()) {
             // assign height
             // TFE, 20261226: part of the undo step of the route (plan 5)
-            AssignElevation.getInstance().assignElevations(newGPXWaypoints);
+            AssignElevation.getInstance().assignElevations(changedGPXWaypoints);
         }
 
         if (!newGPXWaypoints.isEmpty()) {
@@ -1812,6 +1843,54 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
             }
         }
         flushMarkers();
+    }
+    
+    /**
+     * Points of a route after its line has been changed on the map. Drawn points that are still at the same position from the
+     * start and from the end of the line are kept, with the points in between that aren't drawn. If as many points as before
+     * are left between them they have been moved: copies of the old ones with the new position. Otherwise there are new
+     * points. Points that aren't drawn are dropped next to a change, the line runs somewhere else there.
+     *
+     * @param route route with its points before the change - it isn't changed
+     * @param shown its points that were drawn
+     * @param positions positions of the line now
+     * @return all points after the change
+     */
+    static List<GPXWaypoint> mergeRoutePoints(final GPXRoute route, final List<GPXWaypoint> shown, final List<LatLonElev> positions) {
+        final List<GPXWaypoint> routePoints = route.getGPXWaypoints();
+        final List<Position> before = positionsOf(shown);
+        final List<Position> after = toPositions(positions);
+        final int count = Math.min(before.size(), after.size());
+        
+        int start = 0;
+        while (start < count && before.get(start).equals(after.get(start))) {
+            start++;
+        }
+        int end = 0;
+        while (end < count - start && before.get(before.size() - 1 - end).equals(after.get(after.size() - 1 - end))) {
+            end++;
+        }
+
+        final List<GPXWaypoint> result = new ArrayList<>();
+        if (start > 0) {
+            result.addAll(routePoints.subList(0, routePoints.indexOf(shown.get(start - 1)) + 1));
+        }
+        final boolean isMoved = before.size() == after.size();
+        for (int i = start; i < after.size() - end; i++) {
+            final Position position = after.get(i);
+            if (isMoved) {
+                final GPXWaypoint moved = shown.get(i).cloneMe(true);
+                moved.setLatitude(position.latitude());
+                moved.setLongitude(position.longitude());
+                result.add(moved);
+            } else {
+                result.add(new GPXWaypoint(route, position.latitude(), position.longitude()));
+            }
+        }
+        if (end > 0) {
+            result.addAll(routePoints.subList(routePoints.indexOf(shown.get(shown.size() - end)), routePoints.size()));
+        }
+        return result;
     }
     
     private static List<Position> positionsOf(final List<GPXWaypoint> gpxWaypoints) {

@@ -288,12 +288,14 @@ public class TrackMapMarkerUiTest {
         final Logger logger = Logger.getLogger(LeafletMapView.class.getName());
         logger.addHandler(handler);
         try {
-            show(robot, controller, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
+            // selected in the file list: the new route without points is removed, what is selected stays (plan 5b)
+            UndoTestSupport.select(robot, file.getGPXTracks().get(0).getGPXTrackSegments().get(0));
             waitFor("one line on the map", () -> polylines() == 1);
         } finally {
             logger.removeHandler(handler);
         }
         Assertions.assertEquals(List.of(), failures);
+        Assertions.assertEquals(1, file.getGPXRoutes().size());
         Assertions.assertEquals("false", jsString("!!myMap.editTools.drawing()"));
         Assertions.assertEquals(0, countLayers("l.editor"), "editing handles of the new route");
     }

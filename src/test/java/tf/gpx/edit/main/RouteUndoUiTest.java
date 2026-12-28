@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.event.Event;
 import javafx.geometry.Point2D;
 import javafx.scene.control.ContextMenu;
@@ -117,7 +118,10 @@ public class RouteUndoUiTest {
 
     // file with route R and track T, selected and on the map
     private GPXFile load(final FxRobot robot, final GPXEditor controller) throws IOException {
-        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", GPX);
+        return load(robot, controller, GPX);
+    }
+    private GPXFile load(final FxRobot robot, final GPXEditor controller, final String gpx) throws IOException {
+        final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", gpx);
         select(robot, file);
         waitFor("route and track on the map", () -> polylines() == 2 && jsInt(EDITABLE) == 1);
         return file;
@@ -573,5 +577,163 @@ public class RouteUndoUiTest {
         // the line has the current points
         edit(robot, lineId("R"), "c[3].lat = 46.56;", "editable:vertex:dragend");
         Assertions.assertEquals(46.5, route.getGPXWaypoints().get(1).getLatitude());
+    }
+
+    // the points of the route have a time and a height as well
+    private static final String FULL_GPX = GPX.replace("<name>P", "<ele>700</ele><time>2026-06-01T10:00:00Z</time><name>P");
+
+    @Test
+    public void draggedPointKeepsItsValues(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = load(robot, controller, FULL_GPX);
+        final GPXRoute route = file.getGPXRoutes().get(0);
+        final List<GPXWaypoint> before = List.copyOf(route.getGPXWaypoints());
+
+        edit(robot, lineId("R"), "c[1].lat = 46.55;", "editable:vertex:dragend");
+        final GPXWaypoint moved = route.getGPXWaypoints().get(1);
+        Assertions.assertEquals(46.55, moved.getLatitude());
+        Assertions.assertEquals("P1", moved.getName());
+        Assertions.assertEquals(before.get(1).getDate(), moved.getDate());
+        Assertions.assertEquals(700.0, moved.getElevation());
+        Assertions.assertEquals(4, route.getGPXWaypoints().size());
+        for (int i : new int[] {0, 2, 3}) {
+            Assertions.assertSame(before.get(i), route.getGPXWaypoints().get(i), "point " + i);
+        }
+
+        undo(robot, controller);
+        assertSamePoints(before, route);
+        Assertions.assertEquals(46.5, before.get(1).getLatitude());
+        redo(robot, controller);
+        Assertions.assertSame(moved, route.getGPXWaypoints().get(1));
+        // again after redo
+        edit(robot, lineId("R"), "c[3].lat = 46.56;", "editable:vertex:dragend");
+        Assertions.assertEquals("P3", route.getGPXWaypoints().get(3).getName());
+        Assertions.assertSame(moved, route.getGPXWaypoints().get(1));
+    }
+
+    @Test
+    public void insertedAndDeletedPoint(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = load(robot, controller, FULL_GPX);
+        final GPXRoute route = file.getGPXRoutes().get(0);
+        final List<GPXWaypoint> before = List.copyOf(route.getGPXWaypoints());
+
+        edit(robot, lineId("R"), "c.splice(1, 0, L.latLng(46.5, -121.895));", "editable:vertex:new");
+        edit(robot, lineId("R"), "c[1].lat = 46.56;", "editable:vertex:dragend");
+        Assertions.assertEquals(5, route.getGPXWaypoints().size());
+        Assertions.assertNull(route.getGPXWaypoints().get(1).getName());
+        Assertions.assertEquals(before, Stream.concat(route.getGPXWaypoints().stream().limit(1), route.getGPXWaypoints().stream().skip(2)).toList());
+
+        edit(robot, lineId("R"), "c.splice(3, 1);", "editable:vertex:deleted");
+        Assertions.assertEquals(4, route.getGPXWaypoints().size());
+        Assertions.assertEquals(List.of(before.get(0), before.get(1), before.get(3)), 
+                List.of(route.getGPXWaypoints().get(0), route.getGPXWaypoints().get(2), route.getGPXWaypoints().get(3)));
+        Assertions.assertEquals(2, steps(file));
+    }
+
+    @Test
+    public void hiddenPointsStay(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        GPXEditorPreferences.MAX_WAYPOINTS_TO_SHOW.put(10);
+        final StringBuilder gpx = new StringBuilder(GPX.substring(0, GPX.indexOf("  <rte>"))).append("<rte><name>L</name>");
+        for (int i = 0; i < 100; i++) {
+            gpx.append("<rtept lat=\"").append(46.5 + i * 0.0001).append("\" lon=\"-121.9\"/>");
+        }
+        final GPXFile file = loadGpx(robot, controller, folder, "long.gpx", gpx.append("</rte></gpx>").toString());
+        select(robot, file);
+        waitFor("route on the map", () -> polylines() == 1 && jsInt(EDITABLE) == 1);
+        final GPXRoute route = file.getGPXRoutes().get(0);
+        final List<GPXWaypoint> before = List.copyOf(route.getGPXWaypoints());
+        final List<String> all = List.of(positions(route).split(" "));
+        final List<Integer> shown = Stream.of(line("L").split(" ")).map(all::indexOf).toList();
+        Assertions.assertTrue(shown.size() <= 12 && !shown.contains(-1), "points on the map " + shown);
+
+        edit(robot, lineId("L"), "c[4].lng = -121.8;", "editable:vertex:dragend");
+        final int previous = shown.get(3);
+        final int next = shown.get(5);
+        final List<GPXWaypoint> after = List.copyOf(route.getGPXWaypoints());
+        Assertions.assertEquals(before.subList(0, previous + 1), after.subList(0, previous + 1));
+        Assertions.assertEquals(-121.8, after.get(previous + 1).getLongitude());
+        Assertions.assertEquals(before.subList(next, 100), after.subList(previous + 2, after.size()));
+
+        // the hidden points are still known when the next one is dragged
+        edit(robot, lineId("L"), "c[0].lng = -121.7;", "editable:vertex:dragend");
+        Assertions.assertEquals(after.subList(shown.get(1), after.size()), route.getGPXWaypoints().subList(1, route.getGPXWaypoints().size()));
+        undo(robot, controller);
+        undo(robot, controller);
+        assertSamePoints(before, route);
+    }
+
+    @Test
+    public void onlyMovedPointGetsHeight(final FxRobot robot) throws TimeoutException, IOException, ReflectiveOperationException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        withHeights(() -> {
+            final GPXFile file = load(robot, controller, FULL_GPX.replace("700", "7777"));
+            edit(robot, lineId("R"), "c[1].lat = 46.55;", "editable:vertex:dragend");
+            final List<Double> heights = file.getGPXRoutes().get(0).getGPXWaypoints().stream().map(GPXWaypoint::getElevation).toList();
+            Assertions.assertTrue(heights.get(1) > 100 && heights.get(1) < 5000, "height " + heights.get(1));
+            Assertions.assertEquals(List.of(7777.0, 7777.0, 7777.0), List.of(heights.get(0), heights.get(2), heights.get(3)));
+        });
+    }
+
+    private static void assertNoNewRoute(final FxRobot robot, final GPXFile file, final int lines) {
+        Assertions.assertEquals(List.of("R"), file.getGPXRoutes().stream().map(GPXRoute::getName).toList());
+        Assertions.assertEquals(List.of("R"), tree(robot));
+        Assertions.assertEquals(0, steps(file));
+        waitFor("lines on the map", () -> polylines() == lines);
+    }
+
+    @Test
+    public void cancelledDrawingLeavesNothing(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = load(robot, controller);
+        final int pins = pins();
+        for (int clicks = 0; clicks < 2; clicks++) {
+            final String id = addRoute(robot);
+            if (clicks > 0) {
+                draw(robot, id, 46.52, -121.90);
+            }
+            js("myMap.editTools.stopDrawing();");
+            WaitForAsyncUtils.waitForFxEvents();
+            assertNoNewRoute(robot, file, 2);
+            Assertions.assertEquals(pins, pins());
+            Assertions.assertEquals(1, jsInt(EDITABLE));
+        }
+
+        // the next one is started without a click for the first one
+        addRoute(robot);
+        final String id = addRoute(robot);
+        draw(robot, id, 46.52, -121.90);
+        draw(robot, id, 46.53, -121.89);
+        endDrawing(robot, id);
+        Assertions.assertEquals(2, file.getGPXRoutes().size());
+        Assertions.assertEquals(1, steps(file));
+    }
+
+    @Test
+    public void selectionWhileDrawing(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = load(robot, controller);
+        draw(robot, addRoute(robot), 46.52, -121.90);
+        select(robot, file.getGPXTracks().get(0));
+        assertNoNewRoute(robot, file, 1);
+        Assertions.assertSame(file.getGPXTracks().get(0), fx(() -> UndoTestSupport.fileList(robot).getSelectionModel().getSelectedItem().getValue()));
+
+        // the new route itself is selected
+        select(robot, file);
+        waitFor("the file", () -> polylines() == 2);
+        draw(robot, addRoute(robot), 46.52, -121.90);
+        select(robot, file.getGPXRoutes().get(1));
+        assertNoNewRoute(robot, file, 2);
+
+        // two points are a route
+        final String id = addRoute(robot);
+        draw(robot, id, 46.52, -121.90);
+        draw(robot, id, 46.53, -121.89);
+        select(robot, file.getGPXTracks().get(0));
+        Assertions.assertEquals(2, file.getGPXRoutes().get(1).getGPXWaypoints().size());
+        Assertions.assertEquals(1, steps(file));
+        undo(robot, controller);
+        assertNoNewRoute(robot, file, 1);
     }
 }
