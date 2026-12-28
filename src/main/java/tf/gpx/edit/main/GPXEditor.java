@@ -1144,7 +1144,10 @@ public class GPXEditor implements Initializable {
                         moved.forEach((waypoint) -> waypoint.setParent(newParent));
                         points.addAll(index, moved);
                     }
-                    parent.setGPXWaypoints(points);
+                    // dropped where they were: the file isn't changed
+                    if (!points.equals(parent.getGPXWaypoints())) {
+                        parent.setGPXWaypoints(points);
+                    }
                 });
             });
         } finally {
@@ -2340,7 +2343,8 @@ public class GPXEditor implements Initializable {
         }
         return result;
     }
-        public void centerMapOnWaypoints() {
+
+    public void centerMapOnWaypoints() {
         final List<GPXWaypoint> waypoints = new ArrayList<>(gpxWaypoints.getSelectionModel().getSelectedItems());
         final GPXWaypoint centerPoint = WaypointClustering.closestToCenter(waypoints);
         

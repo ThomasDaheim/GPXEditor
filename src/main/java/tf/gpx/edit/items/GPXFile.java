@@ -70,6 +70,7 @@ public class GPXFile extends GPXMeasurable {
 
     // TFE, 20261226: undo history belongs to the file, not to its name
     private final String undoKey = UUID.randomUUID().toString();
+    private int savedAsCount = 0;
     private String myGPXFilePath;
     private String myGPXFileName;
     private GPX myGPX;
@@ -377,6 +378,25 @@ public class GPXFile extends GPXMeasurable {
     public void setPath(final String path) {
         this.myGPXFilePath = path;
         setHasUnsavedChanges();
+    }
+
+    /**
+     * The file is saved under a name and in a folder chosen by the user.
+     *
+     * @param name name of the file, with extension
+     * @param path its folder, with separator at the end
+     */
+    public void setSavedAs(final String name, final String path) {
+        setName(name);
+        setPath(path);
+        savedAsCount++;
+    }
+
+    /**
+     * @return how often name and folder have been chosen by the user - undo of a new name must not change them
+     */
+    public int getSavedAsCount() {
+        return savedAsCount;
     }
 
     public GPX getGPX() {

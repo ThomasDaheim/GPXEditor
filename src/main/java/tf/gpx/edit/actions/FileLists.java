@@ -137,7 +137,7 @@ public final class FileLists {
 
     /**
      * Undo or redo: sets these lists in the file - only those that differ from the other ones, so nothing else of the file
-     * is touched. Some changes have no undo step (e.g. a new track, "Split below"): what they added in between stays.
+     * is touched. What a change without an undo step has added in between stays.
      * Tracks, segments and routes that aren't in the file any more have no parent afterwards.
      *
      * @param from the lists on the other side of the undo step

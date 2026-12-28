@@ -634,10 +634,7 @@ public class EditGPXWaypoints extends AbstractStage {
         waypointTypeTxt.setText(setNullStringToEmpty(waypoint.getWaypointType()));
 
         waypointLinkTable.setDisable(false);
-        waypointLinkTable.getItems().clear();
-        if (waypoint.getLinks() != null) {
-            waypointLinkTable.getItems().addAll(waypoint.getLinks());
-        }
+        waypointLinkTable.setLinks(waypoint.getLinks());
         
         waypointLatitudeTxt.setDisable(false);
         waypointLatitudeTxt.setText(setNullStringToEmpty(LatLonHelper.latToString(waypoint.getLatitude())));

@@ -46,6 +46,7 @@ import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXMeasurable;
 import tf.gpx.edit.values.EditGPXMetadata;
+import tf.gpx.edit.values.LinkTable;
 import tf.helper.doundo.DoUndoManager;
 
 /**
@@ -259,5 +260,27 @@ public class MetadataUndoUiTest {
         UndoTestSupport.redo(robot, controller);
         assertMetadata(robot, file, "b", "new");
         assertForm("b", "new");
+    }
+
+    @Test
+    public void editedLinkComesBack(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "meta.gpx", 
+                HEADER + "<metadata><name>a</name><link href=\"h\"><text>old</text></link></metadata>" + TRACK);
+        UndoTestSupport.select(robot, file.getGPXMetadata());
+        final LinkTable table = UndoTestSupport.linkTable(EditGPXMetadata.getInstance().getPane());
+
+        // not saved yet
+        UndoTestSupport.editLinkText(robot, table, "new");
+        Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(table.getItems()));
+        Assertions.assertEquals(List.of("old"), UndoTestSupport.texts(file.getGPXMetadata().getMetadata().getLinks()));
+
+        save(robot);
+        Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(file.getGPXMetadata().getMetadata().getLinks()));
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(List.of("old"), UndoTestSupport.texts(file.getGPXMetadata().getMetadata().getLinks()));
+        Assertions.assertEquals(List.of("old"), UndoTestSupport.texts(table.getItems()));
+        UndoTestSupport.redo(robot, controller);
+        Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(file.getGPXMetadata().getMetadata().getLinks()));
     }
 }

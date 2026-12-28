@@ -512,6 +512,8 @@ public class GPXMeasurableView implements IPreferencesHolder {
                     event.consume();
                 }
             });
+            // also if the drag has been cancelled - otherwise the next drop would insert these items
+            row.setOnDragDone(event -> AppClipboard.getInstance().clearContent(DRAG_AND_DROP));
            
             // drag enters this row
             row.setOnDragEntered(event -> {

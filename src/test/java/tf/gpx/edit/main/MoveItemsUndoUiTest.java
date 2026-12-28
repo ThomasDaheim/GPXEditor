@@ -32,12 +32,19 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javafx.event.Event;
+import javafx.event.EventType;
+import javafx.scene.Node;
 import javafx.scene.control.Control;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.IndexedCell;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TreeTableRow;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Assertions;
@@ -50,6 +57,8 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
+import tf.gpx.edit.helper.GPXMeasurableView;
+import tf.gpx.edit.helper.GPXWaypointView;
 import tf.gpx.edit.helper.LatLonElev;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXLineItem;
@@ -66,6 +75,7 @@ import static tf.gpx.edit.main.UndoTestSupport.redo;
 import static tf.gpx.edit.main.UndoTestSupport.select;
 import static tf.gpx.edit.main.UndoTestSupport.undo;
 import tf.helper.doundo.DoUndoManager;
+import tf.helper.javafx.AppClipboard;
 
 /**
  * Moving and pasting tracks, segments and routes can be undone - one step per file, with a message after undoing only
@@ -613,5 +623,61 @@ public class MoveItemsUndoUiTest {
         press(robot, waypointList(robot), KeyCode.V, false, true);
         Assertions.assertEquals(List.of(47.001, 47.002, 47.0, 47.001, 47.002, 47.003), 
                 segment(file).getGPXWaypoints().stream().map(GPXWaypoint::getLatitude).toList());
+    }
+
+    private static void drag(final FxRobot robot, final Node row, final EventType<DragEvent> type) {
+        robot.interact(() -> Event.fireEvent(row, new DragEvent(type, null, 0, 0, 0, 0, TransferMode.MOVE, null, null, null)));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static Node row(final Control list, final int index) {
+        return fx(() -> list.lookupAll(".indexed-cell").stream().filter(IndexedCell.class::isInstance).map(IndexedCell.class::cast).
+                filter((cell) -> (cell instanceof TableRow || cell instanceof TreeTableRow) && cell.getIndex() == index).findFirst().orElseThrow());
+    }
+
+    @Test
+    public void draggedWaypointsInTheList(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        final List<GPXWaypoint> before = List.copyOf(segment(file).getGPXWaypoints());
+        select(robot, file.getGPXTracks().get(0));
+
+        final Node first = row(waypointList(robot), 0);
+        robot.interact(() -> AppClipboard.getInstance().addContent(GPXWaypointView.DRAG_AND_DROP, List.of(before.get(2), before.get(3))));
+        drag(robot, first, DragEvent.DRAG_ENTERED);
+        drag(robot, first, DragEvent.DRAG_DROPPED);
+        Assertions.assertEquals(List.of(before.get(2), before.get(3), before.get(0), before.get(1)), segment(file).getGPXWaypoints());
+        Assertions.assertEquals(1, steps(file));
+        undo(robot, controller);
+        Assertions.assertEquals(before, segment(file).getGPXWaypoints());
+    }
+
+    @Test
+    public void cancelledDragIsForgotten(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        select(robot, file.getGPXTracks().get(0));
+
+        robot.interact(() -> AppClipboard.getInstance().addContent(GPXWaypointView.DRAG_AND_DROP, List.of(segment(file).getGPXWaypoints().get(2))));
+        drag(robot, row(waypointList(robot), 0), DragEvent.DRAG_DONE);
+        Assertions.assertFalse(AppClipboard.getInstance().hasContent(GPXWaypointView.DRAG_AND_DROP));
+
+        robot.interact(() -> AppClipboard.getInstance().addContent(GPXMeasurableView.DRAG_AND_DROP, UndoTestSupport.fileList(robot).getSelectionModel().getSelectedItems()));
+        drag(robot, row(UndoTestSupport.fileList(robot), 0), DragEvent.DRAG_DONE);
+        Assertions.assertFalse(AppClipboard.getInstance().hasContent(GPXMeasurableView.DRAG_AND_DROP));
+    }
+
+    @Test
+    public void droppedWhereItWasChangesNothing(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = loadGpx(robot, controller, folder, "a.gpx", POINTS);
+        final List<GPXWaypoint> before = List.copyOf(segment(file).getGPXWaypoints());
+        select(robot, file);
+        robot.interact(file::resetHasUnsavedChanges);
+
+        move(robot, controller, before.get(1), List.of(before.get(1)), GPXEditor.RelativePosition.ABOVE);
+        Assertions.assertEquals(before, segment(file).getGPXWaypoints());
+        Assertions.assertEquals(0, steps(file));
+        Assertions.assertFalse(file.hasUnsavedChanges());
     }
 }

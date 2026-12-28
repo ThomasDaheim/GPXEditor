@@ -404,10 +404,7 @@ public class EditGPXMetadata extends AbstractStage {
         metaBoundsLbl.setText(bounds);
         metaSizeLbl.setText(size);
         
-        metaLinkTable.getItems().clear();
-        if (metadata.getLinks() != null) {
-            metaLinkTable.getItems().addAll(metadata.getLinks());
-        }
+        metaLinkTable.setLinks(metadata.getLinks());
     }
     
     private Metadata getMetadata() {

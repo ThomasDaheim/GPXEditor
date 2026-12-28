@@ -34,6 +34,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TreeItem;
 import javafx.stage.Stage;
@@ -435,5 +437,36 @@ public class WaypointsUndoUiTest {
 
         UndoTestSupport.redo(robot, controller);
         MapTestSupport.waitFor("reduced again", () -> "2 2".equals(pointsOnMap()));
+    }
+
+    // edits the text of the link in the dialog and closes it with this button
+    private static void editLink(final FxRobot robot, final GPXEditor controller, final GPXWaypoint waypoint, final String text, final String button) {
+        Platform.runLater(() -> controller.editGPXWaypoints(new ArrayList<>(List.of(waypoint))));
+        final EditGPXWaypoints dialog = EditGPXWaypoints.getInstance();
+        MapTestSupport.waitFor("dialog", dialog::isShowing);
+        UndoTestSupport.editLinkText(robot, UndoTestSupport.linkTable(dialog.getScene().getRoot()), text);
+        run(robot, () -> dialog.getScene().getRoot().lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast).
+                filter((t) -> button.equals(t.getText())).findFirst().orElseThrow().fire());
+        MapTestSupport.waitFor("closed dialog", () -> !dialog.isShowing());
+    }
+
+    @Test
+    public void editedLinkComesBack(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "a.gpx", 
+                GPX.replace("<name>P1</name>", "<name>P1</name><link href=\"h\"><text>old</text></link>"));
+        UndoTestSupport.select(robot, file);
+        final GPXWaypoint waypoint = points(file).get(0);
+
+        editLink(robot, controller, waypoint, "new", "Cancel");
+        Assertions.assertEquals(List.of("old"), UndoTestSupport.texts(waypoint.getLinks()));
+        Assertions.assertEquals(0, steps(file));
+
+        editLink(robot, controller, waypoint, "new", "Save Properties");
+        Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(waypoint.getLinks()));
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals(List.of("old"), UndoTestSupport.texts(waypoint.getLinks()));
+        UndoTestSupport.redo(robot, controller);
+        Assertions.assertEquals(List.of("new"), UndoTestSupport.texts(waypoint.getLinks()));
     }
 }

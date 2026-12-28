@@ -267,8 +267,7 @@ public class GPXFileHelper {
             } else if (!FileType.GPX.getExtension().equals(FilenameUtils.getExtension(selectedFile.getName()).toLowerCase())) {
                 System.out.println("No ." + FileType.GPX.getExtension() + " File selected");
             } else {
-                gpxFile.setName(selectedFile.getName());
-                gpxFile.setPath(selectedFile.getParent() + "\\");
+                gpxFile.setSavedAs(selectedFile.getName(), selectedFile.getParent() + "\\");
                 result = doSaveFile(gpxFile);
             }
         } else {

@@ -25,7 +25,9 @@
  */
 package tf.gpx.edit.values;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleStringProperty;
@@ -140,6 +142,22 @@ public class LinkTable extends TableView<Link> {
         
         setContextMenu(contextMenu);
 
+    }
+    
+    /**
+     * Shows copies of these links: editing changes them in the table only, not in the metadata or waypoint they belong to.
+     *
+     * @param links links to show, may be null
+     */
+    public void setLinks(final Collection<Link> links) {
+        getItems().setAll(links == null ? List.of() : links.stream().filter(Objects::nonNull).map(LinkTable::copyOf).toList());
+    }
+    
+    private static Link copyOf(final Link link) {
+        final Link result = new Link(link.getHref());
+        result.setText(link.getText());
+        result.setType(link.getType());
+        return result;
     }
     
     public List<Link> getValidLinks() {

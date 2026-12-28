@@ -25,26 +25,33 @@
  */
 package tf.gpx.edit.main;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import javafx.application.Platform;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TablePosition;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeTableRow;
 import javafx.scene.control.TreeTableView;
+import me.himanshusoni.gpxparser.modal.Link;
 import org.junit.jupiter.api.Assertions;
 import org.testfx.api.FxRobot;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.algorithms.ExecuteAlgorithm;
 import tf.gpx.edit.items.GPXMeasurable;
+import tf.gpx.edit.values.LinkTable;
+import tf.helper.general.ObjectsHelper;
 
 /**
  * Helpers for the UI tests of undo and redo (plan 5): selecting items of the file list, undo and redo as with ctrl+z and ctrl+y.
@@ -187,5 +194,35 @@ final class UndoTestSupport {
     static void redo(final FxRobot robot, final GPXEditor controller) {
         robot.interact(() -> Assertions.assertTrue(controller.redoAction(), "redo"));
         WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    /**
+     * @param parent pane with a table of links
+     * @return the table
+     */
+    static LinkTable linkTable(final Parent parent) {
+        return MapTestSupport.fx(() -> parent.lookupAll("*").stream().filter(LinkTable.class::isInstance).map(LinkTable.class::cast).findFirst().orElseThrow());
+    }
+
+    /**
+     * Edits the text of the only link as the user does it in the table.
+     *
+     * @param robot robot of the test
+     * @param table table with the link
+     * @param text new text
+     */
+    static void editLinkText(final FxRobot robot, final LinkTable table, final String text) {
+        robot.interact(() -> {
+            final TableColumn<Link, String> column = ObjectsHelper.uncheckedCast(table.getColumns().get(1));
+            column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table, new TablePosition<>(table, 0, column), TableColumn.editCommitEvent(), text));
+        });
+    }
+
+    /**
+     * @param links links of metadata or a waypoint
+     * @return their texts - without the link to GPXEditor that is added when metadata is saved, it has none
+     */
+    static List<String> texts(final Collection<Link> links) {
+        return links.stream().map(Link::getText).filter(Objects::nonNull).toList();
     }
 }

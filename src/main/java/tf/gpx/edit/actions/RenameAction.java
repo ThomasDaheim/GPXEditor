@@ -34,7 +34,8 @@ import tf.gpx.edit.main.GPXEditor;
 
 /**
  * New name for a file, track, route or waypoint. Undo and redo only change the name if it still is the one of this step -
- * e.g. a file might have been saved under another name since then.
+ * e.g. a file might have been saved under another name since then. A name chosen with "Save As" stays, even if it is the same:
+ * otherwise "Save" would write to another file.
  *
  * @author thomas
  */
@@ -42,6 +43,7 @@ public class RenameAction extends GPXLineItemAction<GPXLineItem> {
     private final GPXLineItem myItem;
     private final String myOldName;
     private final String myNewName;
+    private final int mySavedAsCount;
 
     /**
      * @param editor editor that shows the item
@@ -54,6 +56,7 @@ public class RenameAction extends GPXLineItemAction<GPXLineItem> {
         myItem = item;
         myOldName = item.getName();
         myNewName = item.isGPXFile() ? GPXFile.toFileName(newName) : newName;
+        mySavedAsCount = savedAsCount();
         
         initAction();
     }
@@ -81,8 +84,12 @@ public class RenameAction extends GPXLineItemAction<GPXLineItem> {
         return rename(myNewName, myOldName);
     }
 
+    private int savedAsCount() {
+        return myItem.isGPXFile() ? myItem.getGPXFile().getSavedAsCount() : 0;
+    }
+
     private boolean rename(final String from, final String to) {
-        if (Objects.equals(myItem.getName(), from)) {
+        if (Objects.equals(myItem.getName(), from) && savedAsCount() == mySavedAsCount) {
             if (myItem.isGPXFile()) {
                 // the name as it was - it might have characters that setName replaces
                 myItem.getGPXFile().restoreName(to);

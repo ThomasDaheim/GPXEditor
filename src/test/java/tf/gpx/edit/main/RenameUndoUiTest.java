@@ -207,4 +207,25 @@ public class RenameUndoUiTest {
         Assertions.assertEquals(0, steps(file));
         Assertions.assertFalse(file.hasUnsavedChanges());
     }
+
+    @Test
+    public void undoKeepsSameNameOfSaveAs(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "rename.gpx", GPX);
+        UndoTestSupport.select(robot, file);
+        rename(robot, controller, file, "new.gpx");
+
+        // "Save As" with the suggested name - "Save" would write to rename.gpx afterwards
+        robot.interact(() -> file.setSavedAs("new.gpx", folder.resolve("other") + "\\"));
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals("new.gpx", file.getName());
+
+        // the other way round: saved under the old name after undo
+        rename(robot, controller, file, "newer.gpx");
+        UndoTestSupport.undo(robot, controller);
+        Assertions.assertEquals("new.gpx", file.getName());
+        robot.interact(() -> file.setSavedAs("new.gpx", folder + "\\"));
+        UndoTestSupport.redo(robot, controller);
+        Assertions.assertEquals("new.gpx", file.getName());
+    }
 }
