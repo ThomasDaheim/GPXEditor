@@ -83,6 +83,7 @@ import javafx.util.Callback;
 import javafx.util.converter.DefaultStringConverter;
 import me.himanshusoni.gpxparser.modal.Metadata;
 import org.apache.commons.io.FilenameUtils;
+import tf.gpx.edit.actions.GPXLineItemAction.LineItemAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.elevation.SRTMDataViewer;
 import tf.gpx.edit.extension.DefaultExtensionHolder;
@@ -98,7 +99,6 @@ import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.main.GPXEditor;
-import tf.gpx.edit.values.EditGPXMetadata;
 import tf.gpx.edit.values.EditLineStyle;
 import tf.helper.general.IPreferencesHolder;
 import tf.helper.general.IPreferencesStore;
@@ -210,7 +210,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                                     newMetadata.setOnAction((ActionEvent event) -> {
                                         final GPXMetadata newStuff = new GPXMetadata((GPXFile) item, new Metadata());
                                         newStuff.setName("New Metadata");
-                                        ((GPXFile) item).setGPXMetadata(newStuff);
+                                        myGPXEditor.changeMetadata(LineItemAction.INSERT_MEASURABLES, (GPXFile) item, newStuff);
                                     });
                                     newItem.getItems().add(newMetadata);
                                 }
@@ -418,8 +418,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                             case GPXMetadata:
                                 final MenuItem deleteMetadata = new MenuItem("Delete");
                                 deleteMetadata.setOnAction((ActionEvent event) -> {
-                                     item.getGPXFile().setGPXMetadata(null);
-                                     myGPXEditor.refreshGPXFileList();
+                                    myGPXEditor.changeMetadata(LineItemAction.MERGE_DELETE_METADATA, item.getGPXFile(), null);
                                 });
                                 fileMenu.getItems().add(deleteMetadata);
                                 
@@ -436,10 +435,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                                 final MenuItem metaFromFile = new MenuItem("Metadata from file");
                                 metaFromFile.setOnAction((ActionEvent event) -> {
                                     // file name without the extension
-                                    item.setName(item.getGPXFile().getName().replace("." + GPXFileHelper.FileType.GPX.getExtension(), ""));
-                                    // horrible hack: editor is shown, needs to be updated
-                                    EditGPXMetadata.getInstance().setName(item.getName());
-                                    myGPXEditor.refreshGPXFileList();
+                                    myGPXEditor.renameItem(item, item.getGPXFile().getName().replace("." + GPXFileHelper.FileType.GPX.getExtension(), ""));
                                 });
                                 renameItem.getItems().add(metaFromFile);
 

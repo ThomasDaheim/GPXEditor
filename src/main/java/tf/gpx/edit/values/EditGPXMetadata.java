@@ -312,9 +312,15 @@ public class EditGPXMetadata extends AbstractStage {
         return ButtonPressed.ACTION_BUTTON.equals(getButtonPressed());
     }
     
-    // TODO: remove this horrible hack by listener or similar
-    public void setName(final String name) {
-        metaNameTxt.setText(name);
+    /**
+     * The metadata of a file has changed outside of this form - e.g. renamed in the file list or by undo.
+     *
+     * @param gpxFile the changed file - if it is the one of this form, its values are shown again
+     */
+    public void reload(final GPXFile gpxFile) {
+        if (gpxFile.equals(myGPXFile)) {
+            initMetadata();
+        }
     }
     
     private void initMetadata() {

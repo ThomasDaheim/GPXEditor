@@ -108,6 +108,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import tf.exiftool.ExifToolLocator;
 import tf.gpx.edit.actions.ChangeListsAction;
+import tf.gpx.edit.actions.ChangeMetadataAction;
 import tf.gpx.edit.actions.ConvertMeasurableAction;
 import tf.gpx.edit.actions.DeleteWaypointsAction;
 import tf.gpx.edit.actions.FileLists;
@@ -116,14 +117,12 @@ import tf.gpx.edit.actions.InsertWaypointsAction;
 import tf.gpx.edit.actions.InterpolateWaypointInformationAction;
 import tf.gpx.edit.actions.InvertMeasurablesAction;
 import tf.gpx.edit.actions.InvertSelectedWaypointsAction;
-import tf.gpx.edit.actions.MergeDeleteMetadataAction;
 import tf.gpx.edit.actions.MergeFilesAction;
 import tf.gpx.edit.actions.RenameAction;
 import tf.gpx.edit.actions.SplitMeasurablesAction;
 import tf.gpx.edit.actions.UpdateInformation;
 import tf.gpx.edit.actions.UpdateLineItemInformationAction;
 import tf.gpx.edit.actions.UpdateLineStyleAction;
-import tf.gpx.edit.actions.UpdateMetadataAction;
 import tf.gpx.edit.actions.UpdateWaypointInformationAction;
 import tf.gpx.edit.actions.UpdateWaypointLatLonElevAction;
 import tf.gpx.edit.algorithms.EarthGeometry;
@@ -1163,19 +1162,87 @@ public class GPXEditor implements Initializable {
     }
     
     public void setMetadataInformation(final GPXFile file, final Metadata metadata) {
-        final IDoUndoAction updateAction = new UpdateMetadataAction(this, file, metadata);
-        updateAction.doAction();
+        // merge new metadata with current one
+        final GPXMetadata newMetadata = file.getGPXMetadata() != null ? file.getGPXMetadata().cloneMe(true) : new GPXMetadata(file, new Metadata());
+        newMetadata.getMetadata().setName(metadata.getName());
+        newMetadata.getMetadata().setDesc(metadata.getDesc());
+        newMetadata.getMetadata().setAuthor(metadata.getAuthor());
+        newMetadata.getMetadata().setCopyright(metadata.getCopyright());
+        newMetadata.getMetadata().setKeywords(metadata.getKeywords());
+        newMetadata.getMetadata().setLinks(metadata.getLinks());
         
-        addDoneAction(updateAction, file.getUndoKey());
+        changeMetadata(LineItemAction.UPDATE_METADATA, file, newMetadata);
+    }
+    
+    /**
+     * Sets, replaces or deletes the metadata of a file - can be undone.
+     *
+     * @param action kind of change - for the description of the undo step
+     * @param file file to change
+     * @param metadata its new metadata, null to delete it. To change metadata use a changed copy: undo brings back the current one
+     */
+    public void changeMetadata(final LineItemAction action, final GPXFile file, final GPXMetadata metadata) {
+        final IDoUndoAction metadataAction = new ChangeMetadataAction(action, this, file, metadata);
+        metadataAction.doAction();
+        
+        addDoneAction(metadataAction, file.getUndoKey());
+    }
+    
+    /**
+     * Changes the metadata of a file and shows it in the file list and in the form for the metadata.
+     *
+     * @param file file whose metadata is changed
+     * @param change what to do
+     */
+    public void showMetadata(final GPXFile file, final Runnable change) {
+        if (!Platform.isFxApplicationThread()) {
+            change.run();
+            return;
+        }
+        
+        final List<GPXMeasurable> selected = gpxFileList.getSelectedGPXMeasurables();
+        if (selected.isEmpty()) {
+            // part of a bigger change that takes care of the selection
+            gpxFileList.changeAndKeepExpanded(change);
+        } else {
+            final GPXMetadata oldMetadata = file.getGPXMetadata();
+            final List<GPXMeasurable> toSelect = new ArrayList<>();
+            removeGPXFileListListener();
+            try {
+                // the selected metadata might have no row any more in a moment
+                gpxFileList.getSelectionModel().clearSelection();
+                gpxFileList.changeAndKeepExpanded(change);
+
+                final GPXMeasurable newItem = file.getGPXMetadata() != null ? file.getGPXMetadata() : file;
+                selected.stream().map((t) -> t == oldMetadata ? newItem : t).distinct().forEach(toSelect::add);
+                gpxFileList.selectItems(toSelect);
+            } finally {
+                addGPXFileListListener();
+            }
+            if (!toSelect.equals(selected)) {
+                showGPXWaypoints(toSelect, true, false);
+            }
+        }
+        EditGPXMetadata.getInstance().reload(file);
+        refreshGPXFileList();
     }
 
     /**
-     * New name for a file, track, route or waypoint - can be undone.
+     * New name for a file, track, route, waypoint or metadata - can be undone.
      *
      * @param item item to rename
      * @param newName its new name - files get a valid file name made of it
      */
     public void renameItem(final GPXLineItem item, final String newName) {
+        if (item.isGPXMetadata()) {
+            if (!Objects.equals(item.getName(), newName)) {
+                final GPXMetadata newMetadata = item.getGPXFile().getGPXMetadata().cloneMe(true);
+                newMetadata.setName(newName);
+                changeMetadata(LineItemAction.RENAME_ITEMS, item.getGPXFile(), newMetadata);
+            }
+            return;
+        }
+        
         final RenameAction renameAction = new RenameAction(this, item, newName);
         if (!renameAction.isChange()) {
             return;
@@ -2065,10 +2132,8 @@ public class GPXEditor implements Initializable {
         });
         
         // TFE, 2020407: handle metadata as well here
-        if (items.stream().anyMatch(GPXMeasurable::isGPXMetadata)) {
-            final IDoUndoAction metadataAction = new MergeDeleteMetadataAction(this, mergeOrDelete, gpxFile);
-            metadataAction.doAction();
-            addDoneAction(metadataAction, gpxFile.getUndoKey());
+        if (!doMerge && items.stream().anyMatch(GPXMeasurable::isGPXMetadata)) {
+            changeMetadata(LineItemAction.MERGE_DELETE_METADATA, gpxFile, null);
         }
         
         final List<GPXMeasurable> result = new ArrayList<>();
