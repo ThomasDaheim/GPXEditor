@@ -225,6 +225,11 @@ public class GPXFile extends GPXMeasurable {
         myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminGPX.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaDefinition());
         myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaDefinition());
         myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminTrksts.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaDefinition());
+        // TFE, 20261229: line styles are written for locus map as well - older files have another url, it stays
+        final String locusXmlns = "xmlns:" + DefaultExtensionHolder.ExtensionClass.Locus.getNamespace();
+        if (!myGPX.getXmlns().containsKey(locusXmlns)) {
+            myGPX.addXmlns(locusXmlns, DefaultExtensionHolder.ExtensionClass.Locus.getSchemaDefinition());
+        }
         myGPX.addXmlns("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance");
         
         // extend existing xsi:schemaLocation, if any

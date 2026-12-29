@@ -25,6 +25,8 @@
  */
 package tf.gpx.edit.extension;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.xml.parsers.DocumentBuilder;
@@ -244,7 +246,7 @@ public class KnownExtensionAttributes {
     // EVERYTHING is an extension, including gpx, track, route, ...
     // An extension can hold arbitrary extension data as HashMap<String, Object>
     // The String indicates the parser that was used to parse the data
-    // Extension data can be other extensions to enable nested extensions
+    // Extensions can have an own node <extensions>, e.g. line with the attributes of locus
     // 
     // We always use a DefaultExtensionHolder for all kinds of data. This is done by setting it before parsing a gpx/kml file.
     //
@@ -252,224 +254,169 @@ public class KnownExtensionAttributes {
     //
     // Extension has extension data
     //   Extension data is of type DefaultExtensionHolder
-    //     DefaultExtensionHolder has an Extension
-    //       and so on... (in theory - we only have implemented one level of parent extension
+    //     DefaultExtensionHolder has the nodes, extensions of extensions are found there (one level)
     
+    /**
+     * @param extension item with extensions, e.g. a track
+     * @param attr attribute, might belong to an extension of an extension
+     * @return its value, null if the item doesn't have it
+     */
     public static String getValueForAttribute(final Extension extension, final KnownAttribute attr) {
-        String result = null;
-        
-        DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
-        // TFE, 20211119: extensions can have their own extensions...
-        if (attr.getParentExtension() != null) {
-            // TODO: check if extension is of same type as parentExtension
-            if (extensionHolder != null && extensionHolder.getExtension() != null) {
-                // get the extension of the extension
-                extensionHolder = (DefaultExtensionHolder) extensionHolder.getExtension().getExtensionData(DefaultExtensionParser.getInstance().getId());
-            } else {
-                // we don't have an extension in the extension
-                extensionHolder = null;
-            }
-        }
-        
+        final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
         if (extensionHolder == null) {
-            return result;
+            return null;
         }
         
-        // TFE, 20211118: for locus we have extension data that is not enclosed in a specific node but directly under <extensions>...
-        if (attr.getExtension().useSeparateNode()) {
+        Node attrNode = null;
+        if (attr.getParentExtension() != null) {
+            // TFE, 20211119: extensions can have their own extensions...
+            final Node parentNode = extensionHolder.getExtensionNodeForClass(attr.getParentExtension());
+            final Node extensionsNode = (parentNode == null) ? null : findChild(parentNode, GPXConstants.NODE_EXTENSIONS);
+            attrNode = (extensionsNode == null) ? null : findChild(extensionsNode, attr.toString());
+        } else if (attr.getExtension().useSeparateNode()) {
             final Node extNode = extensionHolder.getExtensionNodeForClass(attr.getExtension());
-
-            if (extNode == null) {
-                return result;
-            }
-
-            NodeList nodeList = null;
-            // 1) find extension node
-            // check node itself
-            if (extNode.getNodeName() != null && extNode.getNodeName().equals(attr.getExtension().toString())) {
-                nodeList = extNode.getChildNodes();
-            } else {
-                NodeList childNodes = extNode.getChildNodes();
-
-                // check childnodes
-                for (int i = 0; i < childNodes.getLength(); i++) {
-                    final Node myNode = childNodes.item(i);
-
-                    if (myNode.getNodeName() != null && myNode.getNodeName().equals(attr.getExtension().toString())) {
-                        nodeList = myNode.getChildNodes();
-                        break;
-                    }
-                }
-            }
-
-            // 2) find attribute in nodelist
-            if (nodeList != null) {
-                // https://stackoverflow.com/questions/5786936/create-xml-document-using-nodelist
-                for (int i = 0; i < nodeList.getLength(); i++) {
-                    final Node myNode = nodeList.item(i);
-
-                    if (myNode.getNodeName() != null && myNode.getNodeName().equals(attr.toString())) {
-                        result = myNode.getTextContent();
-                        break;
-                    }
-                }
-            }
+            final Node namedNode = (extNode == null) ? null : findNodeOrChild(extNode, attr.getExtension().toString());
+            attrNode = (namedNode == null) ? null : findChild(namedNode, attr.toString());
         } else {
-            final Node extNode = extensionHolder.getExtensionNodeForName(attr.toString());
-
-            if (extNode == null) {
-                return result;
-            }
-
-            // check node itself
-            if (extNode.getNodeName() != null && extNode.getNodeName().equals(attr.toString())) {
-                result = extNode.getTextContent();
-            } else {
-                NodeList childNodes = extNode.getChildNodes();
-
-                // check childnodes
-                for (int i = 0; i < childNodes.getLength(); i++) {
-                    final Node myNode = childNodes.item(i);
-
-                    if (myNode.getNodeName() != null && myNode.getNodeName().equals(attr.toString())) {
-                        result = myNode.getTextContent();
-                        break;
-                    }
-                }
-            }
+            // TFE, 20211118: for locus we have extension data that is not enclosed in a specific node but directly under <extensions>...
+            attrNode = extensionHolder.getExtensionNodeForName(attr.toString());
         }
         
-        return result;
+        return (attrNode == null) ? null : attrNode.getTextContent();
     }
     
+    /**
+     * Sets the value, adds the attribute and the extension(s) around it if missing.
+     * 
+     * @param extension item with extensions, e.g. a track
+     * @param attr attribute, might belong to an extension of an extension
+     * @param text new value
+     * @throws UnsupportedOperationException for attributes directly under the extensions of the item, e.g. locus:activity
+     */
     public static void setValueForAttribute(final Extension extension, final KnownAttribute attr, final String text) {
+        // the extension directly under the item
+        final KnownExtension outerExtension = (attr.getParentExtension() != null) ? attr.getParentExtension() : attr.getExtension();
+        if (!outerExtension.useSeparateNode()) {
+            throw new UnsupportedOperationException("Can't write " + attr);
+        }
+        
         final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
 
         try {
-            Document doc;
-            
-            // get current document - if any
-            if (extensionHolder != null && extensionHolder.getNodeList() != null && extensionHolder.getNodeList().getLength() > 0) {
-                doc = extensionHolder.getNodeList().item(0).getOwnerDocument();
+            Node extNode = (extensionHolder == null) ? null : extensionHolder.getExtensionNodeForClass(outerExtension);
+            final boolean isNewNode = (extNode == null);
+            if (isNewNode) {
+                extNode = createExtensionNode(getDocument(extensionHolder), outerExtension);
+            }
+
+            Node container;
+            if (attr.getParentExtension() != null) {
+                container = findChild(extNode, GPXConstants.NODE_EXTENSIONS);
+                if (container == null) {
+                    container = extNode.getOwnerDocument().createElement(GPXConstants.NODE_EXTENSIONS);
+                    insertInOrder(extNode, container, KnownAttribute.extensions);
+                }
             } else {
-                final DocumentBuilder builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-                doc = builder.newDocument();
-            }
-
-            Node extNode = null;
-
-            if (extensionHolder != null) {
-                // TFE, 20250104: we must now als write our own extension that is a subnode of line without its own named node
-                if (attr.getExtension().useSeparateNode()) {
-                    extNode = extensionHolder.getExtensionNodeForClass(attr.getExtension());
-                } else {
-                    // that is the node for the parent extension
-                    extNode = extensionHolder.getExtensionNodeForClass(attr.getParentExtension());
+                container = findNodeOrChild(extNode, attr.getExtension().toString());
+                if (container == null) {
+                    container = extNode;
                 }
             }
 
-            final boolean hasGarminGPX = (extNode != null);
-            // TODO: extNode == null AND !useSeparateNode()???
-            if (extNode == null && attr.getExtension().useSeparateNode()) {
-                // create new node for GarminGPX;
-                extNode = doc.createElement(attr.getExtension().toString());
-                
-                // set xmnls as attribute in case namespace of the extension is empty, e.g.
-                // <line xmlns="http://www.topografix.com/GPX/gpx_style/0/2">#
-                // instead of
-                // <gpx_style:line>
-                if (attr.getExtension().getNamespace().isEmpty()) {
-                    ((Element) extNode).setAttribute("xmlns", attr.getExtension().getSchemaDefinition());
-                }
+            Node attrNode = findChild(container, attr.toString());
+            if (attrNode == null) {
+                attrNode = extNode.getOwnerDocument().createElement(attr.toString());
+                insertInOrder(container, attrNode, attr);
             }
+            attrNode.setTextContent(text);
 
-            // 1) find extension node OR create
-            // TFE, 20250105: in case of attributes without a separat extension node we don't look for a
-            // node with the name of the extension but for the node "extensions"
-            NodeList nodeList = null;
-            String findName;
-            if (attr.getExtension().useSeparateNode()) {
-                findName = attr.getExtension().toString();
-            } else {
-                findName = GPXConstants.NODE_EXTENSIONS;
-            }
-            // check node itself
-            if (extNode.getNodeName() != null && extNode.getNodeName().equals(findName)) {
-                nodeList = extNode.getChildNodes();
-            } else {
-                NodeList childNodes = extNode.getChildNodes();
-
-                // check childnodes
-                for (int i = 0; i < childNodes.getLength(); i++) {
-                    final Node myNode = childNodes.item(i);
-
-                    if (myNode.getNodeName() != null && myNode.getNodeName().equals(findName)) {
-                        nodeList = myNode.getChildNodes();
-                        break;
-                    }
-                }
-            }
-
-            // 2) find attribute in nodelist OR create
-            boolean foundNode = false;
-            if (nodeList != null) {
-                // https://stackoverflow.com/questions/5786936/create-xml-document-using-nodelist
-                for (int i = 0; i < nodeList.getLength(); i++) {
-                    final Node myNode = nodeList.item(i);
-
-                    if (myNode.getNodeName() != null && myNode.getNodeName().equals(attr.toString())) {
-                        myNode.setTextContent(text);
-                        foundNode = true;
-                        break;
-                    }
-                }
-            }
-            if (!foundNode) {
-                final Node myNode = doc.createElement(attr.toString());
-                myNode.setTextContent(text);
-
-                extNode.appendChild(myNode);
-            }
-
-            // update extension
-            if (!hasGarminGPX) {
-                // there is no way to add to a NodeList :-(
-                // so we need to go the way of manipulations to create a new / extended NodeList for the extension
-                // WARNING: ugly hack coming up...
-                
-                // create new extension and add node to it
-                // so that we can get a NodeList from there
-                final Node dummy = doc.createElement(GPXConstants.NODE_EXTENSIONS);
-                
-                // TODO: save previous extension
-                if (extensionHolder != null && extensionHolder.getNodeList() != null) {
-                    // get the current NodeList first
-                    final NodeList curList = extensionHolder.getNodeList();
-                    for (int i = 0; i < curList.getLength(); i++) {
-                        final Node myNode = curList.item(i);
-                        
-                        // https://stackoverflow.com/questions/5786936/create-xml-document-using-nodelist
-                        final Node copyNode = doc.importNode(myNode, true);
-                        dummy.appendChild(copyNode);
-                    }
-                }
-
-                // now for our new / updated node
-                // https://stackoverflow.com/questions/5786936/create-xml-document-using-nodelist
-                final Node copyNode = doc.importNode(extNode, true);
-                dummy.appendChild(copyNode);
-
-                if (extensionHolder != null) {
-                    // we have an extended extension
-                    extensionHolder.setNodeList(dummy.getChildNodes());
-                } else {
-                    // we have a brand new extension
-                    extension.addExtensionData(DefaultExtensionParser.getInstance().getId(), new DefaultExtensionHolder(dummy.getChildNodes()));
-                }
+            if (isNewNode) {
+                addExtensionNode(extension, extensionHolder, extNode);
             }
         } catch (ParserConfigurationException ex) {
             Logger.getLogger(KnownExtensionAttributes.class.getName()).log(Level.SEVERE, null, ex);
         }
+    }
+    
+    // current document - if any
+    private static Document getDocument(final DefaultExtensionHolder extensionHolder) throws ParserConfigurationException {
+        if (extensionHolder != null && extensionHolder.getNodeList() != null && extensionHolder.getNodeList().getLength() > 0) {
+            return extensionHolder.getNodeList().item(0).getOwnerDocument();
+        }
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+    }
+    
+    private static Node createExtensionNode(final Document doc, final KnownExtension ext) {
+        final Element result = doc.createElement(ext.toString());
+
+        // set xmnls as attribute in case namespace of the extension is empty, e.g.
+        // <line xmlns="http://www.topografix.com/GPX/gpx_style/0/2">#
+        // instead of
+        // <gpx_style:line>
+        if (ext.getNamespace().isEmpty()) {
+            result.setAttribute("xmlns", ext.getSchemaDefinition());
+        }
+        return result;
+    }
+    
+    private static Node findNodeOrChild(final Node node, final String name) {
+        return name.equals(node.getNodeName()) ? node : findChild(node, name);
+    }
+
+    private static Node findChild(final Node node, final String name) {
+        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (name.equals(child.getNodeName())) {
+                return child;
+            }
+        }
+        return null;
+    }
+    
+    // TFE, 20261229: the schemas demand a sequence - our attributes are declared in that order
+    private static void insertInOrder(final Node container, final Node attrNode, final KnownAttribute attr) {
+        final Set<String> laterNames = new HashSet<>();
+        for (KnownAttribute other : KnownAttribute.values()) {
+            if (other.ordinal() > attr.ordinal() 
+                    && other.getExtension() == attr.getExtension() 
+                    && other.getParentExtension() == attr.getParentExtension()) {
+                laterNames.add(other.toString());
+            }
+        }
         
+        Node before = container.getFirstChild();
+        while (before != null && !laterNames.contains(before.getNodeName())) {
+            before = before.getNextSibling();
+        }
+        // appends if there is no later one
+        container.insertBefore(attrNode, before);
+    }
+    
+    private static void addExtensionNode(final Extension extension, final DefaultExtensionHolder extensionHolder, final Node extNode) {
+        // there is no way to add to a NodeList :-(
+        // so we need to go the way of manipulations to create a new / extended NodeList for the extension
+        // WARNING: ugly hack coming up...
+
+        // create new extension and add node to it
+        // so that we can get a NodeList from there
+        final Document doc = extNode.getOwnerDocument();
+        final Node dummy = doc.createElement(GPXConstants.NODE_EXTENSIONS);
+
+        if (extensionHolder != null && extensionHolder.getNodeList() != null) {
+            // get the current NodeList first
+            final NodeList curList = extensionHolder.getNodeList();
+            for (int i = 0; i < curList.getLength(); i++) {
+                // https://stackoverflow.com/questions/5786936/create-xml-document-using-nodelist
+                dummy.appendChild(doc.importNode(curList.item(i), true));
+            }
+        }
+        dummy.appendChild(extNode);
+
+        if (extensionHolder != null) {
+            // we have an extended extension
+            extensionHolder.setNodeList(dummy.getChildNodes());
+        } else {
+            // we have a brand new extension
+            extension.addExtensionData(DefaultExtensionParser.getInstance().getId(), new DefaultExtensionHolder(dummy.getChildNodes()));
+        }
     }
 }

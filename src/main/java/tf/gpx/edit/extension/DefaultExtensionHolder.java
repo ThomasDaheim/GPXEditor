@@ -36,7 +36,6 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import me.himanshusoni.gpxparser.GPXConstants;
 import me.himanshusoni.gpxparser.extension.DummyExtensionHolder;
-import me.himanshusoni.gpxparser.modal.Extension;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.w3c.dom.Node;
@@ -63,7 +62,7 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         GarminTrkpt("gpxtpx", "GarminTrackPoint", "http://www.garmin.com/xmlschemas/TrackPointExtension/v2", "https://www8.garmin.com/xmlschemas/TrackPointExtensionv2.xsd", true),
         GarminTrksts("gpxtrkx", "GarminTrackStats", "http://www.garmin.com/xmlschemas/TrackStatsExtension/v1", "https://www8.garmin.com/xmlschemas/TrackStatsExtension.xsd", true),
         GarminAccl("gpxacc", "GarminAccl", "http://www.garmin.com/xmlschemas/AccelerationExtension/v1", "https://www8.garmin.com/xmlschemas/AccelerationExtensionv1.xsd", true),
-        Locus("locus", "LocusMap", "http://www.locusmap.eu", "", false),
+        Locus("locus", "LocusMap", "https://www.locusmap.app", "", false),
         // TFE, 20200802: gpx_style is tricky... no clear usage to be found here
         // 1) as namespace like <gpx_style:line> (https://forum.locusmap.eu/index.php?topic=6749.0)
         // 2) directly without xml namespace like <line xmlns="http://www.topografix.com/GPX/gpx_style/0/2"> (https://www.gpsvisualizer.com/examples/barrett_spur.gpx.txt)
@@ -121,7 +120,6 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
     
     // "cache" for known extensions: once holdsExtensionType is called the result is stored to speed up further lookups
     private Map<String, Node> extensionNodes = new HashMap<>();
-    private Extension myExtension = null;
 
     public DefaultExtensionHolder() {
         super();
@@ -131,10 +129,7 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         super(childNodes);
         
         // TFE, 20211118: extensions can contain other extensions...
-        // so we need to be able to handle that as well
-        // and since we can't extend from both DummyExtensionHolder AND Extension from gpx-parser
-        // we need to find another way to handle this...
-        // without changing the classes in gpx-parser to interfaces we can only hold an attribute of type myExtension here and add stuff to it (recursively)
+        // KnownExtensionAttributes finds them in the node of the outer extension
         //<trk>
         //<name>2021-10-24 11:04</name>
         //	<extensions>
@@ -151,43 +146,16 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         //		<locus:activity>walking</locus:activity>
         //	</extensions>
         //</trk>
-        findChildExtensions();
     }
     
-    private void findChildExtensions() {
-        final NodeList myNodeList = getNodeList();
-        if (myNodeList != null) {
-            for (int i = 0; i < myNodeList.getLength(); i++) {
-                final Node myNode = myNodeList.item(i);
-
-                // don't have <extensions> directly under <extensions>
-                final NodeList childNodes = myNode.getChildNodes();
-                for (int j = 0; j < childNodes.getLength(); j++) {
-                    final Node childNode = childNodes.item(j);
-
-                    if (GPXConstants.NODE_EXTENSIONS.equals(childNode.getNodeName())) {
-                        if (myExtension == null) {
-                            myExtension = new Extension();
-                        }
-
-                        Object data = DefaultExtensionParser.getInstance().parseExtensions(childNode);
-                        myExtension.addExtensionData(DefaultExtensionParser.getInstance().getId(), data);
-                        
-                        break;
-                    }
-                }
-                
-                if (myExtension != null) {
-                    break;
-                }
-            }
-        }
+    @Override
+    public void setNodeList(final NodeList nodeList) {
+        super.setNodeList(nodeList);
+        
+        // TFE, 20261229: the old nodes aren't part of the new list, changes of them would be lost
+        extensionNodes.clear();
     }
-    
-    public Extension getExtension() {
-        return myExtension;
-    }
-    
+
     public static String nameWithNamespace(final IGPXExtension ext, final String name) {
         if (!ext.getNamespace().isEmpty()) {
             return ext.getNamespace() + ":" + name;
