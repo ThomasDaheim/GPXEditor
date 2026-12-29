@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, JUnit 5, gpx-parser 1.14 (DOM-Knoten in den Extensions).
 
-**Spec:** [docs/superpowers/specs/2026-11-29-gpxeditor-umstellung-design.md](../specs/2026-11-29-gpxeditor-umstellung-design.md) – Zeile 6 der Plan-Tabelle, Entscheidungen L1–L5 (L2 am 29.12.2026 nach dem Breitentest geändert).
+**Spec:** [docs/superpowers/specs/2026-11-29-gpxeditor-umstellung-design.md](../specs/2026-11-29-gpxeditor-umstellung-design.md) – Zeile 6 der Plan-Tabelle, Entscheidungen L1–L5 (L2 am 29.12.2026 nach Schema-Prüfung und Breitentest bestätigt).
 
 ## Global Constraints
 
@@ -30,8 +30,8 @@ Mit einem temporären Test an einer Datei des Nutzers nachgestellt, sofern nicht
 | `lsWidth` in Track mit `line` ohne `extensions` | landet direkt in `line`, GPXEditor liest es selbst nicht zurück |
 | `linecap` in einer Locus-Datei | steht hinter `<extensions>`, das Schema verlangt es davor |
 | Datei nicht aus Locus | Kopf ohne `xmlns:locus` |
-| Breite in LocusMap (Test des Nutzers mit fünf Linien, 29.12.2026) | Locus zeichnet nach `lsWidth` und beachtet `width` nur, wenn `lsWidth` fehlt – dann als Pixel. `width` in Millimetern stört Locus also nicht |
-| Umrechnung Pixel/Millimeter | `UnitConverter` nimmt die Auflösung des Bildschirms, außerhalb des FX-Threads 1 dpi: dieselbe Linie bekäme je Rechner andere Millimeter |
+| Breite in LocusMap (Test des Nutzers mit fünf Linien, 29.12.2026) | Locus zeichnet nach `lsWidth`; fehlt es, nimmt Locus `width` als Pixel. Laut Entwickler sind es geräteunabhängige Pixel ([Locus-Forum](https://forum.locusmap.eu/index.php?topic=7073.0)) |
+| Einheit `MILLIMETERS` | kennt nur GPXEditor (2022 als damalige Voreinstellung für Dateien ohne Einheit eingebaut); in allen vorhandenen Beispieldateien steht `PIXELS` |
 | Farbe lesen, Breite setzen, Farbe setzen | aus dem Code gelesen, Test in Task 1: `DefaultExtensionHolder` merkt sich Knoten, `setNodeList` legt Kopien an – die zweite Farbe geht vermutlich in den alten Knoten und fehlt in der Datei |
 
 ## Was geschrieben wird
@@ -44,7 +44,7 @@ Beispiel Rot, 3 Pixel, Deckkraft 0,5 auf einem Track ohne Extensions:
   <line xmlns="http://www.topografix.com/GPX/gpx_style/0/2">
     <color>FF0000</color>
     <opacity>0.5</opacity>
-    <width>0.79</width>
+    <width>3.0</width>
     <linecap>square</linecap>
     <extensions>
       <locus:lsColorBase>#80FF0000</locus:lsColorBase>
@@ -56,8 +56,8 @@ Beispiel Rot, 3 Pixel, Deckkraft 0,5 auf einem Track ohne Extensions:
 ```
 
 - `lsColorBase` = `#AARRGGBB`, `AA` = `Math.round(Deckkraft * 255)` (0.70 → `B3`, 0.59 → `96`, wie in echten Locus-Dateien).
-- `width` steht in Millimetern, wie es `gpx_style.xsd` festlegt, `lsWidth` mit `lsUnits` = `PIXELS` in Pixeln. Umgerechnet wird fest mit 96 Pixeln je Zoll (CSS-Pixel, so zeichnet auch Leaflet), gerundet auf zwei Nachkommastellen: 3 → 0.79, 4 → 1.06, 5 → 1.32, 6 → 1.59.
-- Gelesen wird `lsWidth` in der Einheit `lsUnits`; fehlt `lsWidth`, dann `width` in `lsUnits`. Ohne `lsUnits` gilt Pixel – so stehen die Breiten in vorhandenen Dateien, und so liest es auch Locus.
+- Breiten sind überall Pixel, beim Lesen und beim Schreiben, ohne Umrechnung. `lsWidth` ist derselbe Text wie `width`, `lsUnits` immer `PIXELS`. Das weicht bewusst von `gpx_style.xsd` ab (Millimeter), so wie LocusMap und die anderen Programme (L2).
+- Gelesen wird wie bisher `width`; `lsUnits` wird nicht mehr ausgewertet.
 - `color` bleibt stehen, wenn die gewählte Garmin-Farbe schon die nächstliegende zu ihr ist – sonst würde Speichern ohne Farbwechsel eine genaue Locus-Farbe runden. `lsColorBase` folgt immer `color`.
 - `Transparent` hat keine eigene RGB-Farbe: `color` = `000000`, `lsColorBase` = `#00000000`, unabhängig von der Deckkraft.
 
@@ -67,8 +67,7 @@ Beispiel Rot, 3 Pixel, Deckkraft 0,5 auf einem Track ohne Extensions:
 2. Ältere Locus-Dateien deklarieren `xmlns:locus="http://www.locusmap.eu"`: die Angabe bleibt, wie sie ist (Task 1).
 3. `line` mit leerem `<extensions/>`: Werte landen dort, es entsteht kein zweites `extensions` (Task 1).
 4. Mehrere Tracks markiert, jeder mit eigener genauer Farbe, eine gemeinsame Farbe gespeichert: je Track entscheidet seine eigene Farbe, ob sie bleibt (Task 3).
-5. Datei, in der `width` und `lsWidth` nicht zusammenpassen, weil GPXEditor bisher nur `width` änderte: GPXEditor zeigt die Breite, die auch Locus zeigt (`lsWidth`); der nächste gespeicherte Stil bringt beide zusammen (Task 2).
-6. Datei mit `lsUnits` = `MILLIMETERS`: nach dem Speichern gleich breite Linie, `lsWidth` in Pixeln (Task 2).
+5. Mehrmals speichern und laden, auch wenn ein anderes Programm die Locus-Werte dazwischen entfernt hat: die Breite bleibt dieselbe Zahl (Task 2).
 
 ---
 
@@ -120,25 +119,23 @@ Assertions.assertEquals("3.0", value(saved, KnownAttribute.lsWidth));
   - `void writeColor(GarminColor color, double opacity)` – `DisplayColor`, `color` (falls nötig, s. o.), `lsColorBase`
   - `void writeHexColor(String hexColor, double opacity)` – wie `writeColor`, aber `color` bekommt genau diesen Wert (KML-Import)
   - `void writeOpacity(double opacity, GarminColor color)` – `opacity`, `lsColorBase` aus `color` der Datei, ersatzweise aus der Garmin-Farbe
-  - `void writeWidth(double pixels)` – `width` in Millimetern, `lsWidth` in Pixeln, `lsUnits` = `PIXELS`
-  - `static double pixelToMillimeter(double pixels)`, `static double millimeterToPixel(double millimeters)` – mit festen 96 Pixeln je Zoll, ungerundet; `LineStyle` liest damit und braucht `UnitConverter` nicht mehr
+  - `void writeWidth(double width)` – `width`, `lsWidth`, `lsUnits` = `PIXELS`
   - `void writeLinecap(LineStyle.Linecap linecap)`
 
 - [ ] **Step 1: Failing tests** in `TestLineStyle`, jeweils nach Speichern und Laden geprüft:
   - `allValuesOfNewStyle`: Track ohne Extensions, Red / 3.0 / 0.5 / Square → genau die Werte aus „Was geschrieben wird“.
-  - `styleOfLocusTrack`: Ausgang `0000FF`, `0.70`, `6.0`, `#B30000FF`, `6.0`, `PIXELS`; Red / 3.0 / 0.5 → `FF0000`, `0.5`, `0.79`, `#80FF0000`, `3.0`, `PIXELS`; `getWidth()` nach dem Laden 3.0.
-  - `widthIsReadLikeLocus`: `width` 3.0 mit `lsWidth` 6.0 `PIXELS` → 6.0; nur `width` 5.0 → 5.0; `width` 1.59 mit leerem `lsWidth` → 1.59.
+  - `styleOfLocusTrack`: Ausgang `0000FF`, `0.70`, `6.0`, `#B30000FF`, `6.0`, `PIXELS`; Red / 3.0 / 0.5 → `FF0000`, `0.5`, `3.0`, `#80FF0000`, `3.0`, `PIXELS`.
   - `exactColorStays`: `testxmnls.gpx` (`483D8B`, 0.59), `setColor(DarkMagenta)` und `setWidth(4.0)` → `color` `483D8B`, `lsColorBase` `#96483D8B`; danach `setColor(Red)` → `FF0000`, `#96FF0000`.
   - `differentGarminColorIsRepaired`: `DisplayColor` Magenta, `color` `0000FF` (so speicherte GPXEditor bisher); `setColor(Magenta)` → `color` `FF00FF`.
   - `unreadableColorIsReplaced`: `color` = `red`, `""`, `F00` mit vorhandenem `DisplayColor`; `setColor(Blue)` → `0000FF`, keine Exception.
   - `transparent` → `000000`, `#00000000`, Deckkraft bleibt.
-  - `widthInMillimetersBecomesPixels` ersetzt den Millimeter-Teil von `widthSurvivesSaveInUnitOfFile`: `getWidth()` vor und nach `setWidth(getWidth())`, Speichern und Laden gleich (Toleranz 0,01), `lsUnits` = `PIXELS`. Im Pixel-Teil des alten Tests steht nach `setWidth(5.0)` künftig `width` = `1.32` und `lsWidth` = `5.0`.
+  - `widthStaysTheSameNumber` ersetzt `widthSurvivesSaveInUnitOfFile`: dreimal `setWidth(getWidth())`, Speichern, Laden, davon einmal mit entferntem `<extensions>` in `line` → `width` und `lsWidth` jedes Mal `6.0`. `widthInPixelsAfterDeletingExtensions` bleibt, ohne das Ersetzen durch `MILLIMETERS`.
   - `routeGetsSameValues`: dasselbe wie `allValuesOfNewStyle` mit einer Route, `DisplayColor` in `gpxx:RouteExtension`.
   - `testIsDifferentFromDefault` nimmt künftig `DisplayColor_Track` statt `color` als Garmin-Attribut (`color` war nie eines).
 - [ ] **Step 2:** `gradlew build -PofflineCheck` → die neuen Tests schlagen fehl.
-- [ ] **Step 3:** umsetzen. Die Setter von `LineStyle` behalten ihre Signaturen; `setWidth` setzt die gemerkte Einheit auf `PIXELS`. `getColor()` schreibt beim Lesen weiter nur `DisplayColor` (wird mit 6b entschieden).
+- [ ] **Step 3:** umsetzen. Die Setter von `LineStyle` behalten ihre Signaturen; `WidthUnit`, `getWidthUnit` und `UnitConverter` entfallen in `LineStyle`; die Kommentare zu Millimetern dort und in `KnownExtensionAttributes` sagen künftig, dass GPXEditor bewusst vom Schema abweicht. `getColor()` schreibt beim Lesen weiter nur `DisplayColor` (wird mit 6b entschieden).
 - [ ] **Step 4:** `gradlew build -PofflineCheck` → grün, auch `TestKMLTracksRoutes` und `TestKMLValidation`.
-- [ ] **Step 5: Commit** „Line style: color, width and opacity also for LocusMap, width in millimeters as in gpx_style.xsd“.
+- [ ] **Step 5: Commit** „Line style: color, width and opacity also for LocusMap, width always in pixels“.
 
 ### Task 3: Undo, mehrere Tracks, Abschluss
 
