@@ -235,6 +235,16 @@ public class LineStyleUndoUiTest {
         Assertions.assertEquals(0.5, track.getLineStyle().getOpacity());
     }
 
+    // review of plan 6b: "Custom Color" closed with esc leaves the color in the picker without any event
+    @Test
+    public void dialogNeverSavesTransparent(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXTrack track = loadTrack(robot, controller, "");
+        saveDialog(robot, track, (dialog) -> colorPicker(dialog).setValue(Color.TRANSPARENT));
+        Assertions.assertEquals(Color.BLACK, track.getLineStyle().getColor());
+        Assertions.assertEquals("#FF000000", KnownExtensionAttributes.getValueForAttribute(track.getExtension(), KnownExtensionAttributes.KnownAttribute.lsColorBase));
+    }
+
     // only garmin has such a color: saving without changes must not make the track visible
     @Test
     public void dialogOfTransparentTrack(final FxRobot robot) throws TimeoutException, IOException {

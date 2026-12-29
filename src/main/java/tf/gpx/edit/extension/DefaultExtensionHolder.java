@@ -227,7 +227,7 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         
         // make sure "cache" gets filled
         if (holdsExtensionClass(type)) {
-            result = extensionNodes.get(type.toString());
+            result = extensionNodes.get(classKey(type));
         }
         
         return result;
@@ -236,9 +236,9 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
     private boolean holdsExtensionClass(final IGPXExtension type) {
         boolean result = false;
         
-        if (extensionNodes.containsKey(type.toString())) {
+        if (extensionNodes.containsKey(classKey(type))) {
             // been here before
-            return (extensionNodes.get(type.toString()) != null);
+            return (extensionNodes.get(classKey(type)) != null);
         }
         
         // check all nodes in list for startswith
@@ -258,7 +258,7 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
                 final Node myNode = myNodeList.item(i);
                 
                 if (myNode.getNodeName() != null && myNode.getNodeName().startsWith(compareName)) {
-                    extensionNodes.put(type.toString(), myNode);
+                    extensionNodes.put(classKey(type), myNode);
                     
                     result = true;
                     break;
@@ -267,6 +267,11 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         }
         
         return result;
+    }
+
+    // TFE, 20261229: its name is the key of getExtensionNodeForName - that must not find another node of the same namespace
+    private static String classKey(final IGPXExtension type) {
+        return "class " + type;
     }
 
     public Node getExtensionNodeForName(final String name) {

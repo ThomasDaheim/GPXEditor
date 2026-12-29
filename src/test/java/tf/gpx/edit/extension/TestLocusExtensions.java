@@ -187,6 +187,16 @@ public class TestLocusExtensions {
         Assertions.assertEquals("Blue", value(reload(file), KnownAttribute.DisplayColor_Track));
     }
 
+    // review of plan 6b: the second look found the extension of the other type
+    @Test
+    public void otherExtensionOfSameNamespaceIsNotUsed() throws IOException {
+        final GPXFile file = load("<extensions><gpxx:TrackExtension><gpxx:DisplayColor>Cyan</gpxx:DisplayColor></gpxx:TrackExtension></extensions>");
+        for (int i = 0; i < 2; i++) {
+            Assertions.assertNull(value(file, KnownAttribute.DisplayColor_Route), "look " + i);
+            Assertions.assertEquals("Cyan", value(file, KnownAttribute.DisplayColor_Track), "look " + i);
+        }
+    }
+
     @Test
     public void savedFileIsNamespaceAware() throws IOException, ParserConfigurationException, SAXException {
         final GPXFile file = load("");

@@ -290,7 +290,8 @@ public class EditLineStyle extends AbstractStage {
     }
     
     private void setLineStyle() {
-        myLineStyle.setColor(myColorList.isVisible() ? (Color) myColorList.getSelectionModel().getSelectedItem().getUserData() : myColorPicker.getValue());
+        // the color picker might still have an opacity: "Custom Color" closed with esc
+        myLineStyle.setColor(myColorList.isVisible() ? (Color) myColorList.getSelectionModel().getSelectedItem().getUserData() : withoutOpacity(myColorPicker.getValue()));
         myLineStyle.setWidth(myWidthSlider.getValue());
         myLineStyle.setOpacity(myOpacitySlider.getValue());
         myLineStyle.setLinecap(LineStyle.Linecap.valueOf(myCapList.getSelectionModel().getSelectedItem()));
