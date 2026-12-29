@@ -38,7 +38,7 @@ import tf.helper.javafx.ColorConverter;
  * @author t.feuster
  */
 public class KMLLineStyle extends KMLStyleItem {
-    private String myDefaultColor = LineStyle.DEFAULT_COLOR.getHexColor();
+    private String myDefaultColor = ColorConverter.JavaFXtoRGBHex(LineStyle.DEFAULT_COLOR);
     private String myColor = myDefaultColor;
     private Double myWidth = LineStyle.DEFAULT_WIDTH;
 

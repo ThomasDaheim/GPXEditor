@@ -40,6 +40,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.apache.commons.text.StringEscapeUtils;
@@ -61,13 +62,13 @@ import static tf.gpx.edit.main.MapTestSupport.polylines;
 import static tf.gpx.edit.main.MapTestSupport.show;
 import static tf.gpx.edit.main.MapTestSupport.waitFor;
 import tf.geo.map.LeafletMapView;
-import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.viewer.TrackMap;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * Markers and lines of the map (plan 3b): what TrackMap shows via GeoHelper's ids.
@@ -145,7 +146,7 @@ public class TrackMapMarkerUiTest {
     private static final String EDITABLE_TRACKS = "Object.keys(geoTracks).filter(function(id) { return geoTrackLines(id).some("
             + "function(l) { return l.editEnabled && l.editEnabled(); }); }).length";
 
-    private static void setStyle(final GPXTrack track, final GarminColor color, final double width, final double opacity,
+    private static void setStyle(final GPXTrack track, final Color color, final double width, final double opacity,
             final LineStyle.Linecap linecap) {
         track.getLineStyle().setColor(color);
         track.getLineStyle().setWidth(width);
@@ -166,11 +167,11 @@ public class TrackMapMarkerUiTest {
     public void trackLineStyleAndTooltip(final FxRobot robot) throws TimeoutException, IOException {
         final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
         final GPXFile file = loadGpx(robot, controller, folder, "items.gpx", itemsGpx());
-        robot.interact(() -> setStyle(file.getGPXTracks().get(0), GarminColor.Red, 5, 0.5, LineStyle.Linecap.Square));
+        robot.interact(() -> setStyle(file.getGPXTracks().get(0), Color.RED, 5, 0.5, LineStyle.Linecap.Square));
         show(robot, controller, file);
         waitFor("lines on the map", () -> polylines() == 3);
 
-        final String style = GarminColor.Red.getJSColor() + " 5 0.5 square";
+        final String style = ColorConverter.JavaFXtoCSS(Color.RED) + " 5 0.5 square";
         Assertions.assertEquals(style + "|" + style, styles(TRACK_NAME));
     }
 
@@ -186,10 +187,10 @@ public class TrackMapMarkerUiTest {
 
         final GPXTrack track = file.getGPXTracks().get(0);
         robot.interact(() -> {
-            setStyle(track, GarminColor.Blue, 7, 0.4, LineStyle.Linecap.Butt);
+            setStyle(track, Color.BLUE, 7, 0.4, LineStyle.Linecap.Butt);
             TrackMap.getInstance().updateLineStyle(track);
         });
-        final String style = GarminColor.Blue.getJSColor() + " 7 0.4 butt";
+        final String style = ColorConverter.JavaFXtoCSS(Color.BLUE) + " 7 0.4 butt";
         Assertions.assertEquals(style + "|" + style, styles(TRACK_NAME));
     }
 
@@ -554,7 +555,7 @@ public class TrackMapMarkerUiTest {
         robot.interact(() -> TrackMap.getInstance().setSelectedGPXWaypoints(List.of(points.get(3), points.get(5)), false, false, false));
 
         robot.interact(() -> {
-            setStyle(track, GarminColor.Blue, 12, 0.4, LineStyle.Linecap.Butt);
+            setStyle(track, Color.BLUE, 12, 0.4, LineStyle.Linecap.Butt);
             TrackMap.getInstance().updateLineStyle(track);
         });
 

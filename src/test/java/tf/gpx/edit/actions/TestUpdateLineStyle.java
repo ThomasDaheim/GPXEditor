@@ -29,10 +29,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import javafx.scene.paint.Color;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.extension.LineStyle;
@@ -84,14 +84,14 @@ public class TestUpdateLineStyle extends GPXEditor {
 
     private static LineStyle blueStyle(final GPXTrack track) {
         final LineStyle style = new LineStyle(track.getLineStyle());
-        style.setColor(GarminColor.Blue);
+        style.setColor(Color.BLUE);
         style.setWidth(5.0);
         style.setOpacity(0.5);
         style.setLinecap(LineStyle.Linecap.Square);
         return style;
     }
 
-    private static void assertStyle(final GPXTrack track, final GarminColor color, final double width, final double opacity, final LineStyle.Linecap linecap) {
+    private static void assertStyle(final GPXTrack track, final Color color, final double width, final double opacity, final LineStyle.Linecap linecap) {
         Assertions.assertEquals(color, track.getLineStyle().getColor());
         Assertions.assertEquals(width, track.getLineStyle().getWidth());
         Assertions.assertEquals(opacity, track.getLineStyle().getOpacity());
@@ -99,14 +99,14 @@ public class TestUpdateLineStyle extends GPXEditor {
     }
 
     private static void assertBlue(final GPXTrack track) {
-        assertStyle(track, GarminColor.Blue, 5.0, 0.5, LineStyle.Linecap.Square);
+        assertStyle(track, Color.BLUE, 5.0, 0.5, LineStyle.Linecap.Square);
     }
 
     @Test
     public void undoRestoresStyleAndFile() throws IOException {
         final GPXFile file = load();
         final GPXTrack track = file.getGPXTracks().get(0);
-        assertStyle(track, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+        assertStyle(track, Color.DARKGREEN, 3.0, 1.0, LineStyle.Linecap.Round);
         final String before = saved(file);
 
         final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(track), blueStyle(track));
@@ -117,7 +117,7 @@ public class TestUpdateLineStyle extends GPXEditor {
         file.resetHasUnsavedChanges();
 
         Assertions.assertTrue(action.undoAction());
-        assertStyle(track, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+        assertStyle(track, Color.DARKGREEN, 3.0, 1.0, LineStyle.Linecap.Round);
         Assertions.assertTrue(file.hasUnsavedChanges());
         Assertions.assertEquals(before, saved(file));
     }
@@ -148,7 +148,7 @@ public class TestUpdateLineStyle extends GPXEditor {
         action.doAction();
         for (int i = 0; i < 2; i++) {
             Assertions.assertTrue(action.undoAction());
-            assertStyle(styled, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+            assertStyle(styled, Color.DARKGREEN, 3.0, 1.0, LineStyle.Linecap.Round);
             assertStyle(plain, LineStyle.DEFAULT_TRACK_COLOR, LineStyle.DEFAULT_WIDTH, LineStyle.DEFAULT_OPACITY, LineStyle.DEFAULT_LINECAP);
 
             Assertions.assertTrue(action.doAction());
@@ -170,10 +170,10 @@ public class TestUpdateLineStyle extends GPXEditor {
         action.doAction();
         assertBlue(converted);
         original.getLineStyle().reset();
-        assertStyle(original, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+        assertStyle(original, Color.DARKGREEN, 3.0, 1.0, LineStyle.Linecap.Round);
 
         action.undoAction();
-        assertStyle(converted, GarminColor.DarkGreen, 3.0, 1.0, LineStyle.Linecap.Round);
+        assertStyle(converted, Color.DARKGREEN, 3.0, 1.0, LineStyle.Linecap.Round);
         converted.getExtension().setExtensionData(null);
         original.getLineStyle().reset();
         Assertions.assertEquals(before, saved(file));
@@ -185,7 +185,7 @@ public class TestUpdateLineStyle extends GPXEditor {
         final LineStyle style = blueStyle(track);
         final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(track), style);
         action.doAction();
-        style.setColor(GarminColor.Yellow);
+        style.setColor(Color.YELLOW);
 
         action.undoAction();
         action.doAction();
@@ -208,8 +208,6 @@ public class TestUpdateLineStyle extends GPXEditor {
                 <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1" xmlns:locus="https://www.locusmap.app">
                 """ + track.formatted("First", "483D8B", "483D8B") + track.formatted("Second", "0000FF", "0000FF") + "</gpx>");
         final GPXFile file = new GPXFile(gpx.toFile());
-        // reading adds the garmin color
-        file.getGPXTracks().forEach((t) -> t.getLineStyle().getColor());
         return file;
     }
 
@@ -243,7 +241,9 @@ public class TestUpdateLineStyle extends GPXEditor {
         final GPXTrack first = file.getGPXTracks().get(0);
         final GPXTrack second = file.getGPXTracks().get(1);
         final LineStyle style = new LineStyle(first.getLineStyle());
-        Assertions.assertEquals(GarminColor.DarkMagenta, style.getColor());
+        Assertions.assertEquals(Color.web("#483D8B"), style.getColor());
+        // what the dialog does if only garmin colors can be chosen
+        style.setColor(Color.DARKMAGENTA);
         style.setWidth(4.0);
 
         final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(first, second), style);

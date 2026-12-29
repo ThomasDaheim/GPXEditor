@@ -25,4 +25,11 @@ public class TestTrackActivity {
         // locus activity value should be there as type
         Assertions.assertEquals(gpxTrack.getActivity(), TrackActivity.Activity.WALKING);
     }
+
+    // locus map knows more activities than we do
+    @Test
+    public void unknownActivity() {
+        Assertions.assertEquals(TrackActivity.Activity.CYCLING, TrackActivity.Activity.fromString("cycling"));
+        Assertions.assertEquals(TrackActivity.Activity.NONE, TrackActivity.Activity.fromString("hiking"));
+    }
 }

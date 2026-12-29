@@ -26,7 +26,9 @@
 
 package tf.gpx.edit.extension;
 
+import java.util.Locale;
 import me.himanshusoni.gpxparser.modal.Extension;
+import org.apache.commons.lang3.EnumUtils;
 
 /**
  * Holder class for the locus extension attribute <locus:activity> for tracks. Includes lazy loading from extension data.
@@ -57,7 +59,8 @@ public class TrackActivity {
         }
         
         public static Activity fromString(final String input) {
-            return Activity.valueOf(input.toUpperCase());
+            // TFE, 20261229: locus map knows more of them, e.g. hiking
+            return EnumUtils.getEnum(Activity.class, input.trim().toUpperCase(Locale.ROOT), DEFAULT_ACTIVITY);
         }
     }
     

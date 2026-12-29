@@ -31,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
+import javafx.scene.paint.Color;
 import me.himanshusoni.gpxparser.modal.Extension;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -75,7 +76,7 @@ public class TestLineStyle {
     }
 
     private static void setRed(final LineStyle style) {
-        style.setColor(GarminColor.Red);
+        style.setColor(Color.RED);
         style.setWidth(3.0);
         style.setOpacity(0.5);
         style.setLinecap(LineStyle.Linecap.Square);
@@ -121,14 +122,14 @@ public class TestLineStyle {
         final GPXFile file = new GPXFile(new File("src/test/resources/testxmnls.gpx"));
         final GPXTrack track = file.getGPXTracks().get(0);
         // the nearest garmin color is the one the dialog shows
-        track.getLineStyle().setColor(GarminColor.DarkMagenta);
+        track.getLineStyle().setColor(Color.DARKMAGENTA);
         track.getLineStyle().setWidth(4.0);
         assertValues(reload(file).getGPXTracks().get(0), "483D8B", "0.59", "4.0", "#96483D8B");
 
         track.getLineStyle().setOpacity(1.0);
         assertValues(reload(file).getGPXTracks().get(0), "483D8B", "1.0", "4.0", "#FF483D8B");
 
-        track.getLineStyle().setColor(GarminColor.Red);
+        track.getLineStyle().setColor(Color.RED);
         assertValues(reload(file).getGPXTracks().get(0), "FF0000", "1.0", "4.0", "#FFFF0000");
     }
 
@@ -137,7 +138,7 @@ public class TestLineStyle {
     public void differentGarminColorIsRepaired() throws IOException {
         final GPXFile file = load(LOCUS_STYLE + "<gpxx:TrackExtension><gpxx:DisplayColor>Magenta</gpxx:DisplayColor></gpxx:TrackExtension>");
         final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
-        Assertions.assertEquals(GarminColor.Magenta, style.getColor());
+        Assertions.assertEquals(Color.MAGENTA, style.getColor());
         style.setColor(style.getColor());
         style.setWidth(6.0);
         assertValues(reload(file).getGPXTracks().get(0), "FF00FF", "0.70", "6.0", "#B3FF00FF");
@@ -153,7 +154,7 @@ public class TestLineStyle {
             track.getLineStyle().setOpacity(0.5);
             Assertions.assertEquals("#8000FFFF", value(track, KnownAttribute.lsColorBase), color);
 
-            track.getLineStyle().setColor(GarminColor.Blue);
+            track.getLineStyle().setColor(Color.BLUE);
             Assertions.assertEquals("0000FF", value(reload(file).getGPXTracks().get(0), KnownAttribute.color), color);
             Assertions.assertEquals("#800000FF", value(reload(file).getGPXTracks().get(0), KnownAttribute.lsColorBase), color);
         }
@@ -163,12 +164,12 @@ public class TestLineStyle {
     public void transparentHasNoColor() throws IOException {
         final GPXFile file = load(LOCUS_STYLE);
         final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
-        style.setColor(GarminColor.Transparent);
+        style.setColor(Color.TRANSPARENT);
         style.setOpacity(0.5);
 
         final GPXTrack saved = reload(file).getGPXTracks().get(0);
         assertValues(saved, "000000", "0.5", "6.0", "#00000000");
-        Assertions.assertEquals(GarminColor.Transparent, saved.getLineStyle().getColor());
+        Assertions.assertEquals(Color.TRANSPARENT, saved.getLineStyle().getColor());
     }
 
     // widths are pixels everywhere: the same number after any number of saves, even without the values of locus map
@@ -178,7 +179,7 @@ public class TestLineStyle {
         for (int i = 0; i < 3; i++) {
             final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
             style.setWidth(style.getWidth());
-            style.setColor(GarminColor.Blue);
+            style.setColor(Color.BLUE);
             file = reload(file);
             assertValues(file.getGPXTracks().get(0), "0000FF", "0.70", "6.0", "#B30000FF");
 
@@ -201,10 +202,10 @@ public class TestLineStyle {
             GPXFile file = load(cyan.formatted(isRoute ? "TrackExtension" : "RouteExtension"));
             final KnownAttribute garminColor = isRoute ? KnownAttribute.DisplayColor_Route : KnownAttribute.DisplayColor_Track;
             for (GarminColor color : List.of(GarminColor.Magenta, GarminColor.Transparent)) {
-                styledItem(file, isRoute).getLineStyle().setColor(color);
+                styledItem(file, isRoute).getLineStyle().setColor(color.getJavaFXColor());
                 file = reload(file);
                 Assertions.assertEquals(color.name(), value(styledItem(file, isRoute), garminColor));
-                Assertions.assertEquals(color, styledItem(file, isRoute).getLineStyle().getColor());
+                Assertions.assertEquals(color.getJavaFXColor(), styledItem(file, isRoute).getLineStyle().getColor());
                 Assertions.assertFalse(file.hasUnsavedChanges(), "changed by showing it");
             }
         }
@@ -220,7 +221,7 @@ public class TestLineStyle {
         final GPXFile file = load("<gpx_style:line xmlns:gpx_style=\"http://www.topografix.com/GPX/gpx_style/0/2\">"
                 + "<gpx_style:color>008000</gpx_style:color><gpx_style:opacity>0.29</gpx_style:opacity><gpx_style:width>7.0</gpx_style:width></gpx_style:line>");
         final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
-        Assertions.assertEquals(GarminColor.Green, style.getColor());
+        Assertions.assertEquals(Color.GREEN, style.getColor());
         Assertions.assertEquals(0.29, style.getOpacity());
         Assertions.assertEquals(7.0, style.getWidth());
 
@@ -242,12 +243,12 @@ public class TestLineStyle {
             // copy: what the dialog does first
             testIsDefaultExceptColor(new LineStyle(track.getLineStyle()), LineStyle.DEFAULT_TRACK_COLOR);
 
-            track.getLineStyle().setColor(GarminColor.Blue);
+            track.getLineStyle().setColor(Color.BLUE);
             Assertions.assertEquals("0000FF", value(reload(file).getGPXTracks().get(0), KnownAttribute.color), color);
         }
 
         final GPXFile file = load(LINE + "<color>0000FF</color></line><gpxx:TrackExtension><gpxx:DisplayColor>Pink</gpxx:DisplayColor></gpxx:TrackExtension>");
-        Assertions.assertEquals(GarminColor.Blue, file.getGPXTracks().get(0).getLineStyle().getColor());
+        Assertions.assertEquals(Color.BLUE, file.getGPXTracks().get(0).getLineStyle().getColor());
     }
 
     @Test
@@ -263,7 +264,7 @@ public class TestLineStyle {
         for (String opacity : List.of("1.5", "-0.5")) {
             final GPXFile file = load(LINE + "<opacity>" + opacity + "</opacity></line>");
             final GPXTrack track = file.getGPXTracks().get(0);
-            track.getLineStyle().setColor(GarminColor.Red);
+            track.getLineStyle().setColor(Color.RED);
             Assertions.assertEquals("1.5".equals(opacity) ? "#FFFF0000" : "#00FF0000", value(track, KnownAttribute.lsColorBase));
             track.getLineStyle().setOpacity(Double.parseDouble(opacity));
             Assertions.assertEquals("1.5".equals(opacity) ? "1.0" : "0.0", value(track, KnownAttribute.opacity));
@@ -277,27 +278,28 @@ public class TestLineStyle {
         final String both = garmin.formatted("TrackExtension") + garmin.formatted("RouteExtension");
         final String prefixed = "<gpx_style:line xmlns:gpx_style=\"http://www.topografix.com/GPX/gpx_style/0/2\"><gpx_style:color>0000FF</gpx_style:color></gpx_style:line>";
 
-        // only shown: adds the garmin color
+        // only shown: no garmin color is added
         final GPXFile shown = load(LOCUS_STYLE + "<locus:activity>cycling</locus:activity>");
         for (boolean isRoute : List.of(true, false)) {
-            Assertions.assertEquals(GarminColor.Blue, styledItem(shown, isRoute).getLineStyle().getColor());
+            Assertions.assertEquals(Color.BLUE, styledItem(shown, isRoute).getLineStyle().getColor());
         }
+        Assertions.assertFalse(shown.hasUnsavedChanges());
         reload(shown);
-        assertGarminColorIsBeforeLine("shown");
+        Assertions.assertFalse(Files.readString(folder.resolve("saved.gpx")).contains("DisplayColor"));
 
         for (String extensions : List.of("", LOCUS_STYLE, LOCUS_STYLE + both, both + LOCUS_STYLE, prefixed + both)) {
             final GPXFile file = load(extensions);
             for (boolean isRoute : List.of(true, false)) {
                 styledItem(file, isRoute).getLineStyle().setWidth(5.0);
                 // and once more after the nodes have been moved
-                styledItem(file, isRoute).getLineStyle().setColor(GarminColor.Red);
+                styledItem(file, isRoute).getLineStyle().setColor(Color.RED);
                 styledItem(file, isRoute).getLineStyle().setOpacity(0.5);
             }
             final GPXFile saved = reload(file);
             assertGarminColorIsBeforeLine(extensions);
             for (boolean isRoute : List.of(true, false)) {
                 assertValues(styledItem(saved, isRoute), "FF0000", "0.5", "5.0", "#80FF0000");
-                Assertions.assertEquals(GarminColor.Red, styledItem(saved, isRoute).getLineStyle().getColor());
+                Assertions.assertEquals(Color.RED, styledItem(saved, isRoute).getLineStyle().getColor());
             }
         }
     }
@@ -310,6 +312,52 @@ public class TestLineStyle {
             Assertions.assertTrue(item.lastIndexOf("</gpxx:") < line, message + ": " + item);
         }
     }
+
+    private static final String GARMIN = "<gpxx:TrackExtension><gpxx:DisplayColor>%s</gpxx:DisplayColor></gpxx:TrackExtension>";
+
+    private void assertShownColor(final Color expected, final String lineColor, final String garminColor) throws IOException {
+        final GPXFile file = load(LINE + "<color>" + lineColor + "</color></line>" + (garminColor == null ? "" : GARMIN.formatted(garminColor)));
+        final GPXTrack track = file.getGPXTracks().get(0);
+        Assertions.assertEquals(expected, track.getLineStyle().getColor());
+        // only shown: nothing is added
+        Assertions.assertEquals(garminColor, value(track, KnownAttribute.DisplayColor_Track));
+        Assertions.assertFalse(file.hasUnsavedChanges());
+    }
+
+    @Test
+    public void exactColorIsShown() throws IOException {
+        assertShownColor(Color.web("#483D8B"), "483D8B", null);
+        assertShownColor(Color.web("#483D8B"), "483D8B", "DarkMagenta");
+    }
+
+    // the garmin color was the only one GPXEditor changed before plan 6
+    @Test
+    public void contradictingGarminColorWins() throws IOException {
+        assertShownColor(Color.MAGENTA, "0000FF", "Magenta");
+        assertShownColor(Color.TRANSPARENT, "000000", "Transparent");
+    }
+
+    @Test
+    public void anyColorIsWritten() throws IOException {
+        final GPXFile file = load("");
+        for (boolean isRoute : List.of(true, false)) {
+            final LineStyle style = styledItem(file, isRoute).getLineStyle();
+            style.setColor(Color.web("#483D8B"));
+            // the opacity of the color isn't the one of the line
+            style.setColor(Color.web("#FF8000", 0.5));
+            Assertions.assertEquals(Color.web("#FF8000"), style.getColor());
+        }
+        final GPXFile saved = reload(file);
+        for (boolean isRoute : List.of(true, false)) {
+            final GPXMeasurable item = styledItem(saved, isRoute);
+            Assertions.assertEquals("FF8000", value(item, KnownAttribute.color));
+            Assertions.assertEquals("#FFFF8000", value(item, KnownAttribute.lsColorBase));
+            Assertions.assertEquals(Color.web("#FF8000"), item.getLineStyle().getColor());
+            Assertions.assertEquals(GarminColor.getGarminColorForHexColor("FF8000").name(),
+                    value(item, isRoute ? KnownAttribute.DisplayColor_Route : KnownAttribute.DisplayColor_Track));
+        }
+    }
+
     // the number stays, whatever the unit says
     @Test
     public void unitOfWidthIsIgnored() throws IOException {
@@ -342,15 +390,15 @@ public class TestLineStyle {
     public void copyIsIndependentOfItem() {
         final GPXTrack track = new GPXFile(new File("src/test/resources/test2.gpx")).getGPXTracks().get(0);
         final LineStyle copy = new LineStyle(track.getLineStyle());
-        Assertions.assertEquals(GarminColor.Cyan, copy.getColor());
+        Assertions.assertEquals(Color.CYAN, copy.getColor());
 
-        copy.setColor(GarminColor.Blue);
+        copy.setColor(Color.BLUE);
         copy.setWidth(7.0);
 
-        Assertions.assertEquals(GarminColor.Blue, copy.getColor());
+        Assertions.assertEquals(Color.BLUE, copy.getColor());
         Assertions.assertEquals(7.0, copy.getWidth());
         track.getLineStyle().reset();
-        testIsDefaultExceptColor(track.getLineStyle(), GarminColor.Cyan);
+        testIsDefaultExceptColor(track.getLineStyle(), Color.CYAN);
     }
 
     @Test
@@ -364,11 +412,11 @@ public class TestLineStyle {
         
         LineStyle style = new LineStyle(extension, KnownExtensionAttributes.KnownAttribute.DisplayColor_Track, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack));
         Assertions.assertFalse(LineStyle.isDifferentFromDefault(style, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack)));
-        Assertions.assertTrue(LineStyle.isDifferentFromDefault(style, GarminColor.Transparent));
+        Assertions.assertTrue(LineStyle.isDifferentFromDefault(style, Color.TRANSPARENT));
 
-        style.setColor(GarminColor.Transparent);
+        style.setColor(Color.TRANSPARENT);
         Assertions.assertTrue(LineStyle.isDifferentFromDefault(style, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack)));
-        Assertions.assertFalse(LineStyle.isDifferentFromDefault(style, GarminColor.Transparent));
+        Assertions.assertFalse(LineStyle.isDifferentFromDefault(style, Color.TRANSPARENT));
     }
     
     @Test
@@ -380,11 +428,11 @@ public class TestLineStyle {
         final Extension extension = gpxTrack.getExtension();
         
         // only track default changed initially
-        testIsDefaultExceptColor(lineStyle, GarminColor.Red);
+        testIsDefaultExceptColor(lineStyle, Color.RED);
         
-        gpxTrack.getLineStyle().setColor(GarminColor.Blue);
+        gpxTrack.getLineStyle().setColor(Color.BLUE);
         // setter works :-)
-        Assertions.assertEquals(lineStyle.getColor(), GarminColor.Blue);
+        Assertions.assertEquals(lineStyle.getColor(), Color.BLUE);
         
         // we now have a gpx extension
         final String nodeValue = KnownExtensionAttributes.getValueForAttribute(extension, KnownExtensionAttributes.KnownAttribute.DisplayColor_Track);
@@ -400,7 +448,7 @@ public class TestLineStyle {
         final Extension extension = gpxTrack.getExtension();
         
         // we now have a gpx extension
-        testIsDefaultExceptColor(lineStyle, GarminColor.Cyan);
+        testIsDefaultExceptColor(lineStyle, Color.CYAN);
     }
     
     @Test
@@ -410,8 +458,6 @@ public class TestLineStyle {
         final GPXTrack gpxTrack = gpxfile.getGPXTracks().get(0);
         final LineStyle lineStyle = gpxTrack.getLineStyle();
         final Extension extension = gpxTrack.getExtension();
-        
-        // check directly on the extension before calling lineStyle.getColor() - that adds a garmin segment by default...
         
         // no garmin color extensions
         String nodeValue = KnownExtensionAttributes.getValueForAttribute(extension, KnownExtensionAttributes.KnownAttribute.DisplayColor_Track);
@@ -427,15 +473,15 @@ public class TestLineStyle {
         nodeValue = KnownExtensionAttributes.getValueForAttribute(extension, KnownExtensionAttributes.KnownAttribute.width);
         Assertions.assertEquals(nodeValue, "6.0");
         
-        // get as garmin color
-        final GarminColor color = lineStyle.getColor();
-        Assertions.assertEquals(color, GarminColor.DarkMagenta);
+        // the exact color, reading adds nothing
+        Assertions.assertEquals(Color.web("#483D8B"), lineStyle.getColor());
 
         nodeValue = KnownExtensionAttributes.getValueForAttribute(extension, KnownExtensionAttributes.KnownAttribute.DisplayColor_Track);
-        Assertions.assertEquals(nodeValue, GarminColor.DarkMagenta.name());
+        Assertions.assertNull(nodeValue);
+        Assertions.assertFalse(gpxfile.hasUnsavedChanges());
     }
     
-    private void testIsDefaultExceptColor(final LineStyle lineStyle, final GarminColor color) {
+    private void testIsDefaultExceptColor(final LineStyle lineStyle, final Color color) {
         Assertions.assertEquals(lineStyle.getColor(), color);
         Assertions.assertEquals(lineStyle.getOpacity(), LineStyle.DEFAULT_OPACITY);
         Assertions.assertEquals(lineStyle.getWidth(), LineStyle.DEFAULT_WIDTH);

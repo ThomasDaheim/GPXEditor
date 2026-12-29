@@ -1055,7 +1055,7 @@ public class SRTMDataViewer_fxyz3d {
                 points, 
                 // TFE, 20230205: added scaling based on viewport dimensions
                 resultScaling, 
-                gpxWaypoints.get(0).getLineStyle().getColor().getJavaFXColor(), 
+                gpxWaypoints.get(0).getLineStyle().getColor(), 
                 PolyLine3D.LineType.TRIANGLE);
         result.setUserData(dataBounds);
         

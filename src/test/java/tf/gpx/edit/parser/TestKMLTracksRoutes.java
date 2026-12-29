@@ -35,6 +35,7 @@ import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.items.GPXWaypoint;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * Test KML validation.
@@ -83,7 +84,7 @@ public class TestKMLTracksRoutes {
         Assertions.assertEquals(27.0, waypoint.getElevation(), 0.01);
         
 //        <color>808B008B</color>
-        Assertions.assertEquals("8B008B", track.getLineStyle().getColor().getHexColor());
+        Assertions.assertEquals("8B008B", ColorConverter.JavaFXtoRGBHex(track.getLineStyle().getColor()));
         Assertions.assertEquals(0.5, track.getLineStyle().getOpacity(), 0.01);
         // TFE, 20250626: value is 0.07 as long as we don't switch to storing unit pixels as well; then it should be 2
         // TFE, 20260311: and now we have switched to pixel!
@@ -117,8 +118,8 @@ public class TestKMLTracksRoutes {
         Assertions.assertEquals(47.1589407977, waypoint.getLatitude(), 0.01);
         Assertions.assertEquals(27.0, waypoint.getElevation(), 0.01);
         
-//        <color>8000FF7F</color> but we don't have that as GarminColor...
-        Assertions.assertEquals("FFFF00", route.getLineStyle().getColor().getHexColor());
+//        <color>8000FF7F</color>
+        Assertions.assertEquals("7FFF00", ColorConverter.JavaFXtoRGBHex(route.getLineStyle().getColor()));
         Assertions.assertEquals(0.5, route.getLineStyle().getOpacity(), 0.01);
         // TFE, 20250626: value is 0.07 as long as we don't switch to storing unit pixels as well; then it should be 2
         // TFE, 20260311: and now we have switched to pixel!

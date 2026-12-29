@@ -28,8 +28,8 @@ package tf.gpx.edit.actions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import javafx.scene.paint.Color;
 import org.apache.commons.lang3.tuple.Pair;
-import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.helper.ExtensionCloner;
 import tf.gpx.edit.items.GPXMeasurable;
@@ -44,7 +44,7 @@ import tf.gpx.edit.main.GPXEditor;
 public class UpdateLineStyleAction extends GPXLineItemAction<GPXMeasurable> {
     private final List<GPXMeasurable> myItems;
     // the values, not the line style: the dialog might change it later on
-    private final GarminColor myColor;
+    private final Color myColor;
     private final Double myWidth;
     private final Double myOpacity;
     private final LineStyle.Linecap myLinecap;

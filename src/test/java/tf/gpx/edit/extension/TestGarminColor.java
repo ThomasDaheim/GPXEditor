@@ -21,24 +21,12 @@ public class TestGarminColor {
     }
     
     @Test
-    public void getJavaFXColorForName() {
-        Assertions.assertEquals(GarminColor.getJavaFXColorForJSColor("Red"), Color.RED);
-        // method defaults to Color.BLACK if nothings was found
-        Assertions.assertEquals(GarminColor.getJavaFXColorForJSColor("Thomas"), Color.BLACK);
-    }
-    
-    @Test
-    public void getGarminDisplayColorForJSName() {
-        Assertions.assertEquals(GarminColor.getGarminColorForJSColor("Red"), GarminColor.Red);
-        // method defaults to Color.BLACK if nothings was found
-        Assertions.assertEquals(GarminColor.getGarminColorForJSColor("Thomas"), GarminColor.Black);
-    }
-    
-    @Test
-    public void getJSColorForJavaFXColor() {
-        Assertions.assertEquals("Red", GarminColor.getJSColorForJavaFXColor(Color.RED));
-        // method defaults to "Black" if nothings was found
-        Assertions.assertEquals("Black", GarminColor.getJSColorForJavaFXColor(Color.AZURE));
+    public void getGarminColorForJavaFXColor() {
+        for (GarminColor color : GarminColor.values()) {
+            Assertions.assertEquals(color, GarminColor.getGarminColorForJavaFXColor(color.getJavaFXColor()));
+        }
+        // otherwise the nearest one
+        Assertions.assertEquals(GarminColor.DarkMagenta, GarminColor.getGarminColorForJavaFXColor(Color.web("#483D8B")));
     }
     
     @Test

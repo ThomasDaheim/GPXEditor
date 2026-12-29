@@ -28,20 +28,22 @@ package tf.gpx.edit.extension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import javafx.scene.paint.Color;
 import me.himanshusoni.gpxparser.modal.Extension;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.math3.util.Precision;
 import tf.gpx.edit.items.GPXLineItem;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * Holder class for line style attributes from gpx_style:line or gpxx:TrackExtension / gpxx:RouteExtension.
- * Attention: Colors are handled as GarminColor - so appropriate conversion is done where required
+ * Colors are the exact ones - LineStyleWriter converts them to the nearest GarminColor for garmin.
  * 
  * @author thomas
  */
 public class LineStyle {
-    public static final GarminColor DEFAULT_COLOR = GarminColor.Black;
+    public static final Color DEFAULT_COLOR = Color.BLACK;
     public static final Double DEFAULT_OPACITY = 1.0;
     // width in gpx_style is in millimeters BUT leaflet, kml and locus map use (device independent) pixels - and so do we, see LineStyleWriter
     // default in leaflet is 2 PIXEL
@@ -51,8 +53,8 @@ public class LineStyle {
     public static final Linecap DEFAULT_LINECAP = Linecap.Round;
     public static final List<Dash> DEFAULT_DASHES = new ArrayList<>();
     
-    public static final GarminColor DEFAULT_ROUTE_COLOR = GarminColor.Blue;
-    public static final GarminColor DEFAULT_TRACK_COLOR = GarminColor.Red;
+    public static final Color DEFAULT_ROUTE_COLOR = Color.BLUE;
+    public static final Color DEFAULT_TRACK_COLOR = Color.RED;
     
     public static enum StyleAttribute {
         Color,
@@ -101,16 +103,15 @@ public class LineStyle {
     private final LineStyleWriter myWriter;
     
     // support lazy loading by using Optional<>: if null, value hasn't been looked up in extension
-    // we map hexColors to garmin colors - to be compatible with garmin software
-    private Optional<GarminColor> myColor;
-    private GarminColor myDefaultColor = DEFAULT_COLOR;
+    private Optional<Color> myColor;
+    private Color myDefaultColor = DEFAULT_COLOR;
     private Optional<Double> myOpacity;
     private Optional<Double> myWidth;
     private Optional<String> myPattern;
     private Optional<Linecap> myLinecap;
     private Optional<List<Dash>> myDashes = Optional.of(new ArrayList<>());
     
-    public LineStyle(final IStylableItem item, final KnownExtensionAttributes.KnownAttribute colorAttribute, final GarminColor defaultCol) {
+    public LineStyle(final IStylableItem item, final KnownExtensionAttributes.KnownAttribute colorAttribute, final Color defaultCol) {
         myItem = item;
         myExtension = item.getExtension();
         myColorAttribute = colorAttribute;
@@ -120,7 +121,7 @@ public class LineStyle {
     }
     
     // TFE; 20211202: during KMLParsing we have an extension but not yet a GPXTrack/GPXRoute
-    public LineStyle(final Extension extension, final KnownExtensionAttributes.KnownAttribute colorAttribute, final GarminColor defaultCol) {
+    public LineStyle(final Extension extension, final KnownExtensionAttributes.KnownAttribute colorAttribute, final Color defaultCol) {
         myItem = null;
         myExtension = extension;
         myColorAttribute = colorAttribute;
@@ -129,7 +130,7 @@ public class LineStyle {
         myDefaultColor = defaultCol;
     }
     
-    private LineStyle(final GarminColor color, final Double opacity, final Double width, final String pattern, final Linecap linecap, final List<Dash> dashes) {
+    private LineStyle(final Color color, final Double opacity, final Double width, final String pattern, final Linecap linecap, final List<Dash> dashes) {
         myItem = null;
         myExtension = null;
         myColorAttribute = null;
@@ -167,38 +168,34 @@ public class LineStyle {
     }
     
     // intelligent getters: support lazy loading and get value from KnownAttribute from extension
-    public GarminColor getColor() {
+    /**
+     * TFE, 20261229: the exact color of the file, reading doesn't write the garmin color any more (plan 6b).
+     * A garmin color that doesn't match the exact one wins: up to plan 6 it was the only one GPXEditor changed.
+     *
+     * @return the color without opacity (see {@link #getOpacity()}) or {@code Color.TRANSPARENT}
+     */
+    public Color getColor() {
         if (myColor == null) {
-            // try provided attribute first
-            // BUT this is a Garmin color name
-            String nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, myColorAttribute);
+            final String fileColor = LineStyleWriter.readColor(myExtension);
+            final String garminName = KnownExtensionAttributes.getValueForAttribute(myExtension, myColorAttribute);
+            final GarminColor garminColor = GarminColor.isGarminDisplayColor(garminName) ? GarminColor.valueOf(garminName) : null;
             
-            if (!GarminColor.isGarminDisplayColor(nodeValue)) {
-                // nothing readable found - check line attribute
-                // BUT this is a hex value
-                nodeValue = LineStyleWriter.readColor(myExtension);
-                
+            final Color color;
+            if (fileColor != null && (garminColor == null || garminColor.equals(GarminColor.getGarminColorForHexColor(fileColor)))) {
+                color = ColorConverter.RGBHexToJavaFX(fileColor);
+            } else if (garminColor != null) {
+                color = garminColor.getJavaFXColor();
+            } else {
                 // worst case: use default
-                if (nodeValue == null) {
-                    nodeValue = myDefaultColor.name();
-                } else {
-                    // match to nearest garmin color - this is our basis
-                    nodeValue = GarminColor.getGarminColorForHexColor(nodeValue).name();
-                    
-                    // store as germin extension as well - convert anything back to garmin since it can't read other color values
-                    KnownExtensionAttributes.setValueForAttribute(myExtension, myColorAttribute, nodeValue);
-                    if (myItem != null) {
-                        myItem.lineStyleHasChanged();
-                    }
-                }
+                color = myDefaultColor;
             }
 
-            myColor = Optional.of(GarminColor.valueOf(nodeValue));
+            myColor = Optional.of(color);
         }
         return myColor.get();
     }
     
-    public GarminColor getDefaultColor() {
+    public Color getDefaultColor() {
         return myDefaultColor;
     }
     
@@ -275,34 +272,19 @@ public class LineStyle {
         return myDashes.get();
     }
     
-    public void setColor(final GarminColor color) {
-        GarminColor inColor = color;
-        if (inColor == null) {
-            throw new IllegalArgumentException("Argument is null");
-        }
-
-        // set both our variable and the gpx extension
-        myColor = Optional.of(inColor);
-        
-        if (myWriter != null) {
-            myWriter.writeColor(inColor, getOpacity());
-        }
-        if (myItem != null) {
-            myItem.lineStyleHasChanged();
-        }
-    }
-    
-    public void setColorFromHexColor(final String color) {
+    /**
+     * @param color new color, its opacity is ignored (see {@link #setOpacity(double)}) - except for {@code Color.TRANSPARENT}
+     * @throws IllegalArgumentException if the color is null
+     */
+    public void setColor(final Color color) {
         if (color == null) {
             throw new IllegalArgumentException("Argument is null");
         }
+        final Color inColor = Color.TRANSPARENT.equals(color) ? color : Color.color(color.getRed(), color.getGreen(), color.getBlue());
 
-        // match to nearest garmin color - this is our basis, the file gets the exact color as well
-        myColor = Optional.of(GarminColor.getGarminColorForHexColor(color));
-        
-        if (myWriter != null) {
-            myWriter.writeHexColor(color, getOpacity());
-        }
+        // set both our variable and the gpx extension
+        myColor = Optional.of(myWriter == null ? inColor : myWriter.writeColor(inColor, getOpacity()));
+
         if (myItem != null) {
             myItem.lineStyleHasChanged();
         }
@@ -352,7 +334,7 @@ public class LineStyle {
         myLinecap = null;
     }
     
-    public static GarminColor defaultColor(final GPXLineItem.GPXLineItemType type) {
+    public static Color defaultColor(final GPXLineItem.GPXLineItemType type) {
         switch (type) {
             case GPXRoute:
                 return DEFAULT_ROUTE_COLOR;
@@ -363,10 +345,10 @@ public class LineStyle {
         }
     }
     
-    public static boolean isDifferentFromDefault(final LineStyle lineStyle, final GarminColor defaultCol) {
+    public static boolean isDifferentFromDefault(final LineStyle lineStyle, final Color defaultCol) {
         boolean result = false;
         
-        GarminColor testDefault = defaultCol;
+        Color testDefault = defaultCol;
         if (testDefault == null) {
             testDefault = DEFAULT_COLOR;
         }

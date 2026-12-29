@@ -230,7 +230,7 @@ public class EditLineStyle extends AbstractStage {
     }
     
     private void initProperties() {
-        ColorSelection.getInstance().selectColorInComboBox(myColorList, myLineStyle.getColor().getJavaFXColor());
+        ColorSelection.getInstance().selectColorInComboBox(myColorList, GarminColor.getGarminColorForJavaFXColor(myLineStyle.getColor()).getJavaFXColor());
         // TFE, 20261229: don't cut wider lines from other programs
         myWidthSlider.setMax(Math.max(MAX_WIDTH, myLineStyle.getWidth()));
         myWidthSlider.setValue(myLineStyle.getWidth());
@@ -245,13 +245,13 @@ public class EditLineStyle extends AbstractStage {
         }
         
         // format demo line
-        myDemoLine.setStroke(myLineStyle.getColor().getJavaFXColor());
+        myDemoLine.setStroke(myLineStyle.getColor());
         myDemoLine.setStrokeWidth(myLineStyle.getWidth());
         myDemoLine.setOpacity(myLineStyle.getOpacity());
     }
     
     private void setLineStyle() {
-        myLineStyle.setColor(GarminColor.getGarminColorForJavaFXColor((Color) myColorList.getSelectionModel().getSelectedItem().getUserData()));
+        myLineStyle.setColor((Color) myColorList.getSelectionModel().getSelectedItem().getUserData());
         myLineStyle.setWidth(myWidthSlider.getValue());
         myLineStyle.setOpacity(myOpacitySlider.getValue());
         myLineStyle.setLinecap(LineStyle.Linecap.valueOf(myCapList.getSelectionModel().getSelectedItem()));

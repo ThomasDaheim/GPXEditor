@@ -31,6 +31,7 @@ import java.util.concurrent.TimeoutException;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
@@ -42,7 +43,6 @@ import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
-import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.items.GPXFile;
@@ -52,6 +52,7 @@ import static tf.gpx.edit.main.MapTestSupport.loadGpx;
 import static tf.gpx.edit.main.MapTestSupport.polylines;
 import static tf.gpx.edit.main.MapTestSupport.waitFor;
 import tf.gpx.edit.values.EditLineStyle;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * "Line style..." can be undone, list and map show the old style again (plan 5, task 4).
@@ -95,7 +96,7 @@ public class LineStyleUndoUiTest {
     private static void changeStyle(final FxRobot robot, final GPXEditor controller, final GPXTrack track) {
         robot.interact(() -> {
             final LineStyle style = new LineStyle(track.getLineStyle());
-            style.setColor(GarminColor.Blue);
+            style.setColor(Color.BLUE);
             style.setWidth(7.0);
             controller.updateLineStyle(style);
         });
@@ -110,17 +111,17 @@ public class LineStyleUndoUiTest {
         UndoTestSupport.select(robot, track);
         waitFor("line on the map", () -> polylines() == 1);
         final String before = shownStyle();
-        Assertions.assertEquals(GarminColor.Red.getJSColor() + " 2", before);
+        Assertions.assertEquals(ColorConverter.JavaFXtoCSS(Color.RED) + " 2", before);
 
         changeStyle(robot, controller, track);
-        Assertions.assertEquals(GarminColor.Blue.getJSColor() + " 7", shownStyle());
+        Assertions.assertEquals(ColorConverter.JavaFXtoCSS(Color.BLUE) + " 7", shownStyle());
 
         UndoTestSupport.undo(robot, controller);
         Assertions.assertEquals(before, shownStyle());
-        Assertions.assertEquals(GarminColor.Red, track.getLineStyle().getColor());
+        Assertions.assertEquals(Color.RED, track.getLineStyle().getColor());
 
         UndoTestSupport.redo(robot, controller);
-        Assertions.assertEquals(GarminColor.Blue.getJSColor() + " 7", shownStyle());
+        Assertions.assertEquals(ColorConverter.JavaFXtoCSS(Color.BLUE) + " 7", shownStyle());
     }
 
     // review of plan 6: the slider ended at 10, saving any other value cut the width - for locus map as well
@@ -148,15 +149,15 @@ public class LineStyleUndoUiTest {
         final GPXTrack second = loadGpx(robot, controller, folder, "b.gpx", GPX).getGPXTracks().get(0);
         UndoTestSupport.select(robot, first, second);
         changeStyle(robot, controller, first);
-        Assertions.assertEquals(GarminColor.Blue, second.getLineStyle().getColor());
+        Assertions.assertEquals(Color.BLUE, second.getLineStyle().getColor());
 
         UndoTestSupport.select(robot, second);
         UndoTestSupport.undo(robot, controller);
-        Assertions.assertEquals(GarminColor.Blue, first.getLineStyle().getColor());
-        Assertions.assertEquals(GarminColor.Red, second.getLineStyle().getColor());
+        Assertions.assertEquals(Color.BLUE, first.getLineStyle().getColor());
+        Assertions.assertEquals(Color.RED, second.getLineStyle().getColor());
 
         UndoTestSupport.select(robot, first);
         UndoTestSupport.undo(robot, controller);
-        Assertions.assertEquals(GarminColor.Red, first.getLineStyle().getColor());
+        Assertions.assertEquals(Color.RED, first.getLineStyle().getColor());
     }
 }

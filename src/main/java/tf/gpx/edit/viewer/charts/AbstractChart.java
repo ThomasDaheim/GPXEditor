@@ -79,6 +79,7 @@ import tf.gpx.edit.items.GPXTrackSegment;
 import tf.gpx.edit.items.GPXWaypoint;
 import tf.gpx.edit.viewer.MarkerManager;
 import tf.helper.general.ObjectsHelper;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * Abstract class to hold stuff required by all charts.
@@ -655,7 +656,7 @@ public abstract class AbstractChart extends AreaChart<Number, Number> implements
             seriesID = lineItem.getParent().getCombinedID() + "." + seriesID;
         }
         // TFE, 20250502: switched to hex color to be used in css. Needs to be hex to derive 20% opacity values easily
-        series.setName(seriesID + DATA_SEP + lineItem.getLineStyle().getColor().getHexColor());
+        series.setName(seriesID + DATA_SEP + ColorConverter.JavaFXtoRGBHex(lineItem.getLineStyle().getColor()));
     }
     protected String getSeriesID(final XYChart.Series<Number, Number> series) {
         return series.getName().split(DATA_SEP)[0];

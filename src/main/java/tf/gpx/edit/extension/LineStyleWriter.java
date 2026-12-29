@@ -26,8 +26,10 @@
 package tf.gpx.edit.extension;
 
 import java.util.Locale;
+import javafx.scene.paint.Color;
 import me.himanshusoni.gpxparser.modal.Extension;
 import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
+import tf.helper.javafx.ColorConverter;
 
 /**
  * Writes a line style into the extensions of a track or route: the only place that decides which attributes that are.
@@ -56,39 +58,38 @@ class LineStyleWriter {
     }
 
     /**
-     * An exact color in the file stays if the garmin color is the nearest one - it would be rounded otherwise.
+     * An exact color in the file stays if a garmin color is set and that is the nearest one - it would be rounded otherwise.
      *
      * @param color new color
      * @param opacity opacity of the line, part of the color for locus map
+     * @return the color that is in the file now
      */
-    void writeColor(final GarminColor color, final double opacity) {
-        write(myGarminColor, color.name());
+    Color writeColor(final Color color, final double opacity) {
+        final GarminColor garminColor = GarminColor.getGarminColorForJavaFXColor(color);
+        write(myGarminColor, garminColor.name());
+
+        if (Color.TRANSPARENT.equals(color)) {
+            write(KnownAttribute.color, NO_COLOR);
+            writeLocusColor(color, opacity);
+            return color;
+        }
 
         final String fileColor = readColor(myExtension);
-        if (GarminColor.Transparent.equals(color)) {
-            write(KnownAttribute.color, NO_COLOR);
-        } else if (fileColor == null || !color.equals(GarminColor.getGarminColorForHexColor(fileColor))) {
-            write(KnownAttribute.color, color.getHexColor());
+        final boolean keepColor = fileColor != null
+                && color.equals(garminColor.getJavaFXColor())
+                && garminColor.equals(GarminColor.getGarminColorForHexColor(fileColor));
+        if (!keepColor) {
+            write(KnownAttribute.color, ColorConverter.JavaFXtoRGBHex(color));
         }
         writeLocusColor(color, opacity);
-    }
-
-    /**
-     * @param hexColor exact color as RRGGBB, with or without leading #
-     * @param opacity opacity of the line, part of the color for locus map
-     */
-    void writeHexColor(final String hexColor, final double opacity) {
-        final GarminColor color = GarminColor.getGarminColorForHexColor(hexColor);
-        write(myGarminColor, color.name());
-        write(KnownAttribute.color, hexColor.replace("#", "").substring(0, 6).toUpperCase(Locale.ROOT));
-        writeLocusColor(color, opacity);
+        return ColorConverter.RGBHexToJavaFX(readColor(myExtension));
     }
 
     /**
      * @param opacity new opacity
      * @param color color of the line, for files without a readable exact color
      */
-    void writeOpacity(final double opacity, final GarminColor color) {
+    void writeOpacity(final double opacity, final Color color) {
         write(KnownAttribute.opacity, Double.toString(opacity));
         writeLocusColor(color, opacity);
     }
@@ -110,8 +111,8 @@ class LineStyleWriter {
     }
 
     // #AARRGGBB
-    private void writeLocusColor(final GarminColor color, final double opacity) {
-        if (GarminColor.Transparent.equals(color)) {
+    private void writeLocusColor(final Color color, final double opacity) {
+        if (Color.TRANSPARENT.equals(color)) {
             write(KnownAttribute.lsColorBase, LOCUS_TRANSPARENT);
             return;
         }
@@ -119,7 +120,7 @@ class LineStyleWriter {
         final String fileColor = readColor(myExtension);
         write(KnownAttribute.lsColorBase, String.format(Locale.ROOT, "#%02X%s",
                 Math.round(opacity * 255),
-                fileColor == null ? color.getHexColor() : fileColor));
+                fileColor == null ? ColorConverter.JavaFXtoRGBHex(color) : fileColor));
     }
 
     /**

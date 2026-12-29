@@ -222,10 +222,10 @@ public class KMLParser extends GPXParser {
                     if (KMLStyleItem.KMLStyleType.LineStyle.equals(styleType)) {
                         switch (nodeId) {
                             case KMLConstants.LINESTYLE_TRACKS, KMLConstants.LINESTYLE_LINE:
-                                ((KMLLineStyle) styleItem).setDefaultColor(LineStyle.DEFAULT_TRACK_COLOR.getHexColor());
+                                ((KMLLineStyle) styleItem).setDefaultColor(ColorConverter.JavaFXtoRGBHex(LineStyle.DEFAULT_TRACK_COLOR));
                                 break;
                             case KMLConstants.LINESTYLE_ROUTES:
-                                ((KMLLineStyle) styleItem).setDefaultColor(LineStyle.DEFAULT_ROUTE_COLOR.getHexColor());
+                                ((KMLLineStyle) styleItem).setDefaultColor(ColorConverter.JavaFXtoRGBHex(LineStyle.DEFAULT_ROUTE_COLOR));
                                 break;
                             default:
                         }
@@ -813,7 +813,7 @@ public class KMLParser extends GPXParser {
             // we can differ in color, width
             // null checks all for linestyle
             if (attribute == null || LineStyle.StyleAttribute.Color.equals(attribute)) {
-                if (!LineStyle.defaultColor(pathType.toGPXLineItemType()).getHexColor().equals(((KMLLineStyle) styleItem).getColor())) {
+                if (!ColorConverter.JavaFXtoRGBHex(LineStyle.defaultColor(pathType.toGPXLineItemType())).equals(((KMLLineStyle) styleItem).getColor())) {
                     return true;
                 }
             }
@@ -866,7 +866,8 @@ public class KMLParser extends GPXParser {
         }
 
         final Color styleColor = styleItem.getJavaFXColor();
-        lineStyle.setColorFromHexColor(ColorConverter.JavaFXtoRGBHex(styleColor).substring(0, 6));
+        // without its opacity: black with opacity 0 would be Color.TRANSPARENT
+        lineStyle.setColor(Color.color(styleColor.getRed(), styleColor.getGreen(), styleColor.getBlue()));
         lineStyle.setOpacity(styleColor.getOpacity());
         lineStyle.setWidth(styleItem.getWidth());
     }

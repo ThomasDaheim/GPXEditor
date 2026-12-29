@@ -8,49 +8,38 @@ package tf.gpx.edit.extension;
 import java.util.ArrayList;
 import java.util.List;
 import javafx.scene.paint.Color;
-import tf.helper.javafx.ColorConverter;
 
 /**
  * Known color values in garmin mapsource & basecamp
  * @author thomas
  */
 public enum GarminColor {
-    Black(Color.BLACK, "Black"),
-    DarkRed(Color.DARKRED, "DarkRed"),
-    DarkGreen(Color.DARKGREEN, "DarkGreen"),
-    DarkYellow(Color.GOLDENROD, "GoldenRod"),
-    DarkBlue(Color.DARKBLUE, "DarkBlue"),
-    DarkMagenta(Color.DARKMAGENTA, "DarkMagenta"),
-    DarkCyan(Color.DARKCYAN, "DarkCyan"),
-    LightGray(Color.LIGHTGRAY, "LightGray"),
-    DarkGray(Color.DARKGRAY, "DarkGray"),
-    Red(Color.RED, "Red"),
-    Green(Color.GREEN, "Green"),
-    Yellow(Color.YELLOW, "Yellow"),
-    Blue(Color.BLUE, "Blue"),
-    Magenta(Color.MAGENTA, "Magenta"),
-    Cyan(Color.CYAN, "Cyan"),
-    White(Color.WHITE, "White"),
-    Transparent(Color.TRANSPARENT, "Transparent");
+    Black(Color.BLACK),
+    DarkRed(Color.DARKRED),
+    DarkGreen(Color.DARKGREEN),
+    DarkYellow(Color.GOLDENROD),
+    DarkBlue(Color.DARKBLUE),
+    DarkMagenta(Color.DARKMAGENTA),
+    DarkCyan(Color.DARKCYAN),
+    LightGray(Color.LIGHTGRAY),
+    DarkGray(Color.DARKGRAY),
+    Red(Color.RED),
+    Green(Color.GREEN),
+    Yellow(Color.YELLOW),
+    Blue(Color.BLUE),
+    Magenta(Color.MAGENTA),
+    Cyan(Color.CYAN),
+    White(Color.WHITE),
+    Transparent(Color.TRANSPARENT);
 
     private final Color myJavaFXColor;
-    private final String myJSColor;
 
-    private GarminColor(final Color javaFXcolor, final String jsColor) {
+    private GarminColor(final Color javaFXcolor) {
         myJavaFXColor = javaFXcolor;
-        myJSColor = jsColor;
     }
 
     public Color getJavaFXColor() {
         return myJavaFXColor;
-    }
-
-    public String getJSColor() {
-        return myJSColor;
-    }
-
-    public String getHexColor() {
-        return ColorConverter.JavaFXtoRGBHex(myJavaFXColor);
     }
 
     public static boolean isGarminDisplayColor(final String name) {
@@ -66,56 +55,18 @@ public enum GarminColor {
         return result;
     }
 
-    public static Color getJavaFXColorForJSColor(final String name) {
-        Color result = Color.BLACK;
-
-        for (GarminColor color : GarminColor.values()) {
-            if (color.name().equals(name)) {
-                result = color.getJavaFXColor();
-                break;
-            }
-        }
-
-        return result;
-    }
-
-    public static String getJSColorForJavaFXColor(final Color col) {
-        String result = "Black";
-
-        for (GarminColor color : GarminColor.values()) {
-            if (color.getJavaFXColor().equals(col)) {
-                result = color.getJSColor();
-                break;
-            }
-        }
-
-        return result;
-    }
-
+    /**
+     * @param col any color
+     * @return the garmin color - the nearest one if garmin doesn't know this color
+     */
     public static GarminColor getGarminColorForJavaFXColor(final Color col) {
-        GarminColor result = GarminColor.Black;
-
         for (GarminColor color : GarminColor.values()) {
             if (color.getJavaFXColor().equals(col)) {
-                result = color;
-                break;
+                return color;
             }
         }
 
-        return result;
-    }
-
-    public static GarminColor getGarminColorForJSColor(final String name) {
-        GarminColor result = GarminColor.Black;
-
-        for (GarminColor color : GarminColor.values()) {
-            if (color.getJSColor().equals(name)) {
-                result = color;
-                break;
-            }
-        }
-
-        return result;
+        return getGarminColorForRGB(col.getRed(), col.getGreen(), col.getBlue());
     }
     
     // get closest GarminColor for hex string

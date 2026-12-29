@@ -701,7 +701,7 @@ public class GPXMeasurableView implements IPreferencesHolder {
                                         // tracksegments have color from their tracks
                                         case GPXTrackSegment:
                                         case GPXRoute:
-                                            color = lineItem.getLineStyle().getColor().getJavaFXColor();
+                                            color = lineItem.getLineStyle().getColor();
                                             break;
                                         default:
                                             break;

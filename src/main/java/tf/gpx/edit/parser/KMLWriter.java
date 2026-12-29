@@ -104,7 +104,7 @@ public class KMLWriter {
             style.setAttribute(KMLConstants.ATTR_STYLE_ID, KMLConstants.LINESTYLE_TRACKS);
 
             Element color = doc.createElement(KMLConstants.NODE_STYLE_COLOR);
-            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(LineStyle.DEFAULT_TRACK_COLOR.getJavaFXColor())));
+            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(LineStyle.DEFAULT_TRACK_COLOR)));
             Element width = doc.createElement(KMLConstants.NODE_STYLE_WIDTH);
             width.appendChild(doc.createTextNode(LineStyle.DEFAULT_WIDTH.toString()));
 
@@ -129,7 +129,7 @@ public class KMLWriter {
             style.setAttribute(KMLConstants.ATTR_STYLE_ID, KMLConstants.LINESTYLE_ROUTES);
 
             color = doc.createElement(KMLConstants.NODE_STYLE_COLOR);
-            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(LineStyle.DEFAULT_ROUTE_COLOR.getJavaFXColor())));
+            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(LineStyle.DEFAULT_ROUTE_COLOR)));
             width = doc.createElement(KMLConstants.NODE_STYLE_WIDTH);
             width.appendChild(doc.createTextNode(LineStyle.DEFAULT_WIDTH.toString()));
 
@@ -299,7 +299,7 @@ public class KMLWriter {
             final Element lineStyle = doc.createElement(KMLConstants.NODE_STYLE_LINESTYLE);
             style.appendChild(lineStyle);
             final Element color = doc.createElement(KMLConstants.NODE_STYLE_COLOR);
-            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(item.getLineStyle().getColor().getJavaFXColor(), item.getLineStyle().getOpacity())));
+            color.appendChild(doc.createTextNode(ColorConverter.JavaFXtoKML(item.getLineStyle().getColor(), item.getLineStyle().getOpacity())));
             lineStyle.appendChild(color);
             final Element width = doc.createElement(KMLConstants.NODE_STYLE_WIDTH);
             width.appendChild(doc.createTextNode(item.getLineStyle().getWidth().toString()));

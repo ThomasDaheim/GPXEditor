@@ -133,6 +133,7 @@ import tf.gpx.edit.viewer.charts.ChartsPane;
 import tf.helper.doundo.DoUndoManager;
 import tf.helper.general.IPreferencesHolder;
 import tf.helper.general.ObjectsHelper;
+import tf.helper.javafx.ColorConverter;
 import tf.helper.javafx.ShowAlerts;
 
 /**
@@ -1619,7 +1620,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
 
     // TFE, 20261202: GeoHelper changes the style of the lines (plan 3b)
     private void setTrackStyle(final String id, final LineStyle linestyle) {
-        setTrackStyle(id, linestyle.getColor().getJSColor(), linestyle.getWidth(), linestyle.getOpacity(), linestyle.getLinecap().toString());
+        setTrackStyle(id, ColorConverter.JavaFXtoCSS(linestyle.getColor()), linestyle.getWidth(), linestyle.getOpacity(), linestyle.getLinecap().toString());
     }
 
     public void clearSelectedGPXWaypoints() {
@@ -2145,7 +2146,7 @@ public class TrackMap extends LeafletMapView implements IPreferencesHolder, MapL
      */
     private String addTrack(final String id, final List<LatLonElev> positions, final LineStyle linestyle, final String tooltip) {
         final List<LatLon> points = positions.stream().map((t) -> new LatLon(t.getLatitude(), t.getLongitude())).toList();
-        showTrack(id, List.of(new TrackLine(points, linestyle.getColor().getJSColor(), linestyle.getWidth(), linestyle.getOpacity(),
+        showTrack(id, List.of(new TrackLine(points, ColorConverter.JavaFXtoCSS(linestyle.getColor()), linestyle.getWidth(), linestyle.getOpacity(),
                 linestyle.getLinecap().toString(), tooltip)));
         shownTracks.add(id);
         return id;
