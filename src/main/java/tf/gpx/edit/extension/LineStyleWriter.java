@@ -29,11 +29,13 @@ import java.util.Locale;
 import javafx.scene.paint.Color;
 import me.himanshusoni.gpxparser.modal.Extension;
 import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.helper.javafx.ColorConverter;
 
 /**
  * Writes a line style into the extensions of a track or route: the only place that decides which attributes that are.
- * All values are written consistently for garmin (gpxx:DisplayColor), gpx_style:line and locus map (extensions of line).
+ * All values are written consistently: gpx_style:line always, garmin (gpxx:DisplayColor) and locus map (extensions of line)
+ * if they are switched on in the preferences. Otherwise their old values are removed - they would contradict the new ones.
  *
  * Widths are device independent pixels everywhere. That is not what gpx_style.xsd says (millimeters) but what locus map
  * and the others do.
@@ -58,15 +60,23 @@ class LineStyleWriter {
     }
 
     /**
-     * An exact color in the file stays if a garmin color is set and that is the nearest one - it would be rounded otherwise.
+     * If colors of garmin are written an exact color in the file stays if a garmin color is set and that is the nearest one -
+     * it would be rounded otherwise.
      *
      * @param color new color
      * @param opacity opacity of the line, part of the color for locus map
      * @return the color that is in the file now
      */
     Color writeColor(final Color color, final double opacity) {
+        final boolean writeGarmin = GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getAsType();
         final GarminColor garminColor = GarminColor.getGarminColorForJavaFXColor(color);
-        write(myGarminColor, garminColor.name());
+        if (writeGarmin) {
+            write(myGarminColor, garminColor.name());
+        } else {
+            // "Convert" passes the extensions on: it can be the one of the other type as well
+            KnownExtensionAttributes.removeAttribute(myExtension, KnownAttribute.DisplayColor_Track);
+            KnownExtensionAttributes.removeAttribute(myExtension, KnownAttribute.DisplayColor_Route);
+        }
 
         if (Color.TRANSPARENT.equals(color)) {
             write(KnownAttribute.color, NO_COLOR);
@@ -75,7 +85,8 @@ class LineStyleWriter {
         }
 
         final String fileColor = readColor(myExtension);
-        final boolean keepColor = fileColor != null
+        final boolean keepColor = writeGarmin
+                && fileColor != null
                 && color.equals(garminColor.getJavaFXColor())
                 && garminColor.equals(GarminColor.getGarminColorForHexColor(fileColor));
         if (!keepColor) {
@@ -99,8 +110,8 @@ class LineStyleWriter {
      */
     void writeWidth(final double width) {
         write(KnownAttribute.width, Double.toString(width));
-        write(KnownAttribute.lsWidth, Double.toString(width));
-        write(KnownAttribute.lsUnits, LOCUS_UNITS);
+        writeLocus(KnownAttribute.lsWidth, Double.toString(width));
+        writeLocus(KnownAttribute.lsUnits, LOCUS_UNITS);
     }
 
     /**
@@ -113,12 +124,12 @@ class LineStyleWriter {
     // #AARRGGBB
     private void writeLocusColor(final Color color, final double opacity) {
         if (Color.TRANSPARENT.equals(color)) {
-            write(KnownAttribute.lsColorBase, LOCUS_TRANSPARENT);
+            writeLocus(KnownAttribute.lsColorBase, LOCUS_TRANSPARENT);
             return;
         }
 
         final String fileColor = readColor(myExtension);
-        write(KnownAttribute.lsColorBase, String.format(Locale.ROOT, "#%02X%s",
+        writeLocus(KnownAttribute.lsColorBase, String.format(Locale.ROOT, "#%02X%s",
                 Math.round(opacity * 255),
                 fileColor == null ? ColorConverter.JavaFXtoRGBHex(color) : fileColor));
     }
@@ -134,6 +145,14 @@ class LineStyleWriter {
         }
         final String result = value.trim().replaceFirst("^#", "").toUpperCase(Locale.ROOT);
         return result.matches("[0-9A-F]{6}") ? result : null;
+    }
+
+    private void writeLocus(final KnownAttribute attribute, final String value) {
+        if (GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.getAsType()) {
+            write(attribute, value);
+        } else {
+            KnownExtensionAttributes.removeAttribute(myExtension, attribute);
+        }
     }
 
     private void write(final KnownAttribute attribute, final String value) {

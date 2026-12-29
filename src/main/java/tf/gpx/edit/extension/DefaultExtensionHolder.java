@@ -152,6 +152,13 @@ public class DefaultExtensionHolder extends DummyExtensionHolder {
         super.setNodeList(nodeList);
         
         // TFE, 20261229: the old nodes aren't part of the new list, changes of them would be lost
+        forgetExtensionNodes();
+    }
+
+    /**
+     * To be called after nodes have been removed: values would be written into the removed ones otherwise.
+     */
+    void forgetExtensionNodes() {
         extensionNodes.clear();
     }
 

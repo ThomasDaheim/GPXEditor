@@ -154,6 +154,10 @@ public enum GPXEditorPreferences implements ITypedPreference {
     DO_SMOOTHING_FOR_ELEVATION("smoothingElevation", Boolean.toString(false), Boolean.class),
     
     VALIDATE_XML_FORMAT("validateGPXFormat", Boolean.toString(true), Boolean.class),
+
+    // TFE, 20261229: which line style values are written in addition to gpx_style:line - all of them are always read (plan 6b)
+    WRITE_GARMIN_EXTENSIONS("writeGarminExtensions", Boolean.toString(false), Boolean.class),
+    WRITE_LOCUS_EXTENSIONS("writeLocusExtensions", Boolean.toString(true), Boolean.class),
     
     // TFE, 20252812: option to pan to current location @ programm start if no gpx-files as parameters
     PAN_TO_CURRENTLOCATION_ON_START("panToCurrentLocationOnStart", Boolean.toString(true), Boolean.class);

@@ -30,12 +30,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import javafx.scene.paint.Color;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.extension.LineStyle;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXTrack;
 import tf.gpx.edit.main.GPXEditor;
@@ -67,6 +70,16 @@ public class TestUpdateLineStyle extends GPXEditor {
 
     public TestUpdateLineStyle() {
         super(false);
+    }
+
+    @BeforeEach
+    public void writeGarmin() {
+        GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.put(true);
+    }
+
+    @AfterEach
+    public void removeSetting() {
+        GPXEditorPreferences.store().remove(GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getKey());
     }
 
     private GPXFile load() throws IOException {

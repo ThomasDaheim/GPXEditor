@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,6 +41,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import me.himanshusoni.gpxparser.modal.Extension;
@@ -50,7 +52,9 @@ import me.himanshusoni.gpxparser.modal.Route;
 import me.himanshusoni.gpxparser.modal.Track;
 import me.himanshusoni.gpxparser.modal.Waypoint;
 import tf.gpx.edit.extension.DefaultExtensionHolder;
+import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.helper.ExtensionCloner;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.helper.GPXFileHelper;
 import tf.gpx.edit.helper.GPXListHelper;
 import tf.gpx.edit.parser.FileParser;
@@ -63,10 +67,7 @@ import tf.helper.general.ObjectsHelper;
  * @author Thomas
  */
 public class GPXFile extends GPXMeasurable {
-    protected static final String SCHEMALOCATION = "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd" + " " +
-            DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaLocation() + " " +
-            DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaLocation() + " " +
-            DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaLocation();
+    private static final String SCHEMALOCATION = "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd";
 
     // TFE, 20261226: undo history belongs to the file, not to its name
     private final String undoKey = UUID.randomUUID().toString();
@@ -211,29 +212,63 @@ public class GPXFile extends GPXMeasurable {
         // update bounds
         updateMetadata();
 
+        // TFE, 20261229: settings and extensions might have changed since the file was loaded
+        setHeader();
+
         return FileParser.getInstance().writeToFile(this, gpxFile);
     }
     
+    /**
+     * Declares gpx, xsi and those formats of extensions that are switched on in the preferences or used in this file. What is
+     * declared already is never removed.
+     */
     public final void setHeader() {
         myGPX.setCreator(AppInfo.getInstance().getAppName() + " - " + AppInfo.getInstance().getAppVersion());
         myGPX.setVersion("1.1");
-                
-        // extend gpx with garmin xmlns
+
         myGPX.addXmlns("xmlns", "http://www.topografix.com/GPX/1/1");
-        // TFE, 20200405: url changed for extensions xsd... so sync with authentic garmin header
-        // TODO: add only those that are actually present in the gpx file...
-        myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminGPX.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaDefinition());
-        myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaDefinition());
-        myGPX.addXmlns("xmlns:" + DefaultExtensionHolder.ExtensionClass.GarminTrksts.getNamespace(), DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaDefinition());
-        // TFE, 20261229: line styles are written for locus map as well - older files have another url, it stays
-        final String locusXmlns = "xmlns:" + DefaultExtensionHolder.ExtensionClass.Locus.getNamespace();
-        if (!myGPX.getXmlns().containsKey(locusXmlns)) {
-            myGPX.addXmlns(locusXmlns, DefaultExtensionHolder.ExtensionClass.Locus.getSchemaDefinition());
-        }
         myGPX.addXmlns("xmlns:xsi", "http://www.w3.org/2001/XMLSchema-instance");
-        
         // extend existing xsi:schemaLocation, if any
         myGPX.addXmlns("xsi:schemaLocation", extendSchemaLocation(SCHEMALOCATION));
+
+        // TFE, 20261229: only what is needed (plan 6b)
+        final Set<DefaultExtensionHolder.ExtensionClass> used = usedExtensionClasses();
+        for (DefaultExtensionHolder.ExtensionClass extensionClass : KnownExtensionAttributes.DECLARED_CLASSES) {
+            final boolean isLocus = extensionClass == DefaultExtensionHolder.ExtensionClass.Locus;
+            final boolean isEnabled = (isLocus ? GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS : GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS).getAsType();
+            if (isEnabled || used.contains(extensionClass)) {
+                // TFE, 20200405: url changed for extensions xsd... so sync with authentic garmin header
+                // older files of locus map have another url as well, it stays
+                declare(extensionClass, isEnabled && !isLocus);
+            }
+        }
+    }
+
+    private void declare(final DefaultExtensionHolder.ExtensionClass extensionClass, final boolean replaceUrl) {
+        final String key = "xmlns:" + extensionClass.getNamespace();
+        if (replaceUrl || !myGPX.getXmlns().containsKey(key)) {
+            myGPX.addXmlns(key, extensionClass.getSchemaDefinition());
+        }
+        // not for older urls, locus map has no schema
+        if (!extensionClass.getSchemaLocation().isEmpty() && extensionClass.getSchemaDefinition().equals(myGPX.getXmlns().get(key))) {
+            myGPX.addXmlns("xsi:schemaLocation", extendSchemaLocation(extensionClass.getSchemaDefinition() + " " + extensionClass.getSchemaLocation()));
+        }
+    }
+
+    private Set<DefaultExtensionHolder.ExtensionClass> usedExtensionClasses() {
+        final Set<DefaultExtensionHolder.ExtensionClass> result = EnumSet.noneOf(DefaultExtensionHolder.ExtensionClass.class);
+        Stream.of(
+                Stream.of(this),
+                myGPXMetadata.stream(),
+                myGPXWaypoints.stream(),
+                myGPXRoutes.stream(),
+                myGPXRoutes.stream().flatMap((route) -> route.getGPXWaypoints().stream()),
+                myGPXTracks.stream(),
+                myGPXTracks.stream().flatMap((track) -> track.getGPXTrackSegments().stream()),
+                myGPXTracks.stream().flatMap((track) -> track.getGPXTrackSegments().stream()).flatMap((segment) -> segment.getGPXWaypoints().stream())).
+                flatMap((items) -> items).
+                forEach((GPXLineItem item) -> result.addAll(KnownExtensionAttributes.usedClasses(item.getExtension())));
+        return result;
     }
     
     public void extendHeader(final GPXFile otherFile) {

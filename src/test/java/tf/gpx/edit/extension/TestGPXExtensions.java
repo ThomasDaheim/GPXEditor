@@ -27,15 +27,33 @@ package tf.gpx.edit.extension;
 
 import java.io.File;
 import java.util.HashMap;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.items.GPXFile;
 
 /**
  *
  * @author thomas
  */
-public class TestGPXExtensions extends GPXFile {
+public class TestGPXExtensions {
+    private static final String SCHEMALOCATION = "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd" + " " +
+            DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminGPX.getSchemaLocation() + " " +
+            DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrkpt.getSchemaLocation() + " " +
+            DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaDefinition() + " " + DefaultExtensionHolder.ExtensionClass.GarminTrksts.getSchemaLocation();
+
+    @BeforeEach
+    public void writeGarmin() {
+        GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.put(true);
+    }
+
+    @AfterEach
+    public void removeSetting() {
+        GPXEditorPreferences.store().remove(GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getKey());
+    }
+
     @Test
     public void newGPXFile() {
         final GPXFile newFile = new GPXFile();

@@ -33,13 +33,16 @@ import java.util.List;
 import java.util.stream.Stream;
 import javafx.scene.paint.Color;
 import me.himanshusoni.gpxparser.modal.Extension;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.extension.LineStyle;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 
 /**
  *
@@ -48,6 +51,16 @@ import tf.gpx.edit.extension.LineStyle;
 public class TestLineStyle {
     @TempDir
     Path folder;
+
+    @BeforeEach
+    public void writeGarmin() {
+        GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.put(true);
+    }
+
+    @AfterEach
+    public void removeSetting() {
+        GPXEditorPreferences.store().remove(GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getKey());
+    }
 
     private static final String LINE = "<line xmlns=\"http://www.topografix.com/GPX/gpx_style/0/2\">";
     private static final String LOCUS_STYLE = LINE + "<color>0000FF</color><opacity>0.70</opacity><width>6.0</width>"

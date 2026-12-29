@@ -25,6 +25,8 @@
  */
 package tf.gpx.edit.extension;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.logging.Level;
@@ -48,6 +50,15 @@ public class KnownExtensionAttributes {
     // the other way to write gpx_style:line, all its children have this prefix as well
     private final static String LINE_PREFIX = "gpx_style:";
     
+    /**
+     * Formats that need a declaration in the header of a gpx file: their elements have a prefix.
+     */
+    public static final Set<DefaultExtensionHolder.ExtensionClass> DECLARED_CLASSES = Collections.unmodifiableSet(EnumSet.of(
+            DefaultExtensionHolder.ExtensionClass.GarminGPX,
+            DefaultExtensionHolder.ExtensionClass.GarminTrkpt,
+            DefaultExtensionHolder.ExtensionClass.GarminTrksts,
+            DefaultExtensionHolder.ExtensionClass.Locus));
+
     private final static KnownExtensionAttributes INSTANCE = new KnownExtensionAttributes();
 
     // TFE, 20200802: at some time in the future this will be real classes with a real xml parser...
@@ -265,25 +276,23 @@ public class KnownExtensionAttributes {
      */
     public static String getValueForAttribute(final Extension extension, final KnownAttribute attr) {
         final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
-        if (extensionHolder == null) {
-            return null;
-        }
-        
-        Node attrNode = null;
+        final Node attrNode = (extensionHolder == null) ? null : findAttributeNode(extensionHolder, attr);
+        return (attrNode == null) ? null : attrNode.getTextContent();
+    }
+
+    private static Node findAttributeNode(final DefaultExtensionHolder extensionHolder, final KnownAttribute attr) {
         if (attr.getParentExtension() != null) {
             // TFE, 20211119: extensions can have their own extensions...
             final Node parentNode = findExtensionNode(extensionHolder, attr.getParentExtension());
             final Node extensionsNode = (parentNode == null) ? null : findChild(parentNode, nameOf(KnownAttribute.extensions, parentNode));
-            attrNode = (extensionsNode == null) ? null : findChild(extensionsNode, attr.toString());
+            return (extensionsNode == null) ? null : findChild(extensionsNode, attr.toString());
         } else if (attr.getExtension().useSeparateNode()) {
             final Node extNode = findExtensionNode(extensionHolder, attr.getExtension());
-            attrNode = (extNode == null) ? null : findChild(extNode, nameOf(attr, extNode));
+            return (extNode == null) ? null : findChild(extNode, nameOf(attr, extNode));
         } else {
             // TFE, 20211118: for locus we have extension data that is not enclosed in a specific node but directly under <extensions>...
-            attrNode = extensionHolder.getExtensionNodeForName(attr.toString());
+            return extensionHolder.getExtensionNodeForName(attr.toString());
         }
-        
-        return (attrNode == null) ? null : attrNode.getTextContent();
     }
     
     /**
@@ -326,6 +335,62 @@ public class KnownExtensionAttributes {
         }
     }
     
+    /**
+     * Removes the attribute and the node around it if that is empty then. Does nothing if the item doesn't have it.
+     *
+     * @param extension item with extensions, e.g. a track
+     * @param attr attribute, might belong to an extension of an extension
+     */
+    public static void removeAttribute(final Extension extension, final KnownAttribute attr) {
+        final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
+        final Node attrNode = (extensionHolder == null) ? null : findAttributeNode(extensionHolder, attr);
+        if (attrNode == null) {
+            return;
+        }
+
+        final Node container = attrNode.getParentNode();
+        container.removeChild(attrNode);
+        // the extensions of the item itself stay, the holder has the list of their nodes
+        if ((attr.getParentExtension() != null || attr.getExtension().useSeparateNode()) && !hasElements(container)) {
+            container.getParentNode().removeChild(container);
+        }
+        extensionHolder.forgetExtensionNodes();
+    }
+
+    private static boolean hasElements(final Node node) {
+        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param extension item with extensions, e.g. a track or a waypoint
+     * @return those of the formats declared in the header that are used as prefix in its extensions, nested ones included
+     */
+    public static Set<DefaultExtensionHolder.ExtensionClass> usedClasses(final Extension extension) {
+        final Set<DefaultExtensionHolder.ExtensionClass> result = EnumSet.noneOf(DefaultExtensionHolder.ExtensionClass.class);
+        final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
+        if (extensionHolder != null && extensionHolder.getNodeList() != null) {
+            addUsedClasses(extensionHolder.getNodeList(), result);
+        }
+        return result;
+    }
+
+    private static void addUsedClasses(final NodeList nodeList, final Set<DefaultExtensionHolder.ExtensionClass> result) {
+        for (int i = 0; i < nodeList.getLength(); i++) {
+            final Node node = nodeList.item(i);
+            for (DefaultExtensionHolder.ExtensionClass extensionClass : DECLARED_CLASSES) {
+                if (node.getNodeName().startsWith(extensionClass.getNamespace() + ":")) {
+                    result.add(extensionClass);
+                }
+            }
+            addUsedClasses(node.getChildNodes(), result);
+        }
+    }
+
     // current document - if any
     private static Document getDocument(final DefaultExtensionHolder extensionHolder) throws ParserConfigurationException {
         if (extensionHolder != null && extensionHolder.getNodeList() != null && extensionHolder.getNodeList().getLength() > 0) {
