@@ -247,7 +247,7 @@ Expected: die sechs neuen Tests FAIL.
 ## Manuelle Prüfung durch den Nutzer
 
 1. **Preferences:** Der Abschnitt „Extensions in GPX files“ ist da, LocusMap an, Garmin aus.
-2. **Farbe:** Locus-Track öffnen, „Line style…“, eine beliebige Farbe wählen (z. B. Orange) und speichern. Liste, Karte und Höhendiagramm zeigen genau diese Farbe.
+2. **Farbe:** Locus-Track öffnen, „Line style…“, eine beliebige Farbe wählen (z. B. Orange) und speichern. Liste und Karte zeigen genau diese Farbe, das Höhendiagramm erst, wenn der Track neu ausgewählt wird (das war schon immer so).
 3. **LocusMap:** Datei speichern und importieren – Farbe, Breite und Deckkraft wie in GPXEditor.
 4. **Alte Datei:** Einen Track mit Garmin-Farbe öffnen und nur den Stil speichern: In der Datei steht kein `gpxx:DisplayColor` mehr. Undo bringt es zurück.
 5. **Garmin an:** Der Dialog bietet nur noch die 17 Farben an; nach dem Speichern steht `gpxx:DisplayColor` vor `line`.
