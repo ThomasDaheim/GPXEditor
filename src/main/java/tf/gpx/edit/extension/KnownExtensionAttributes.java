@@ -177,7 +177,7 @@ public class KnownExtensionAttributes {
         
         color("color", KnownExtension.Line),
         opacity("opacity", KnownExtension.Line),
-        width("width", KnownExtension.Line), // Width, in millimeters, of the line
+        width("width", KnownExtension.Line), // Width, in millimeters, of the line - but everybody uses pixels, see LineStyleWriter
         pattern("pattern", KnownExtension.Line),
         linecap("linecap", KnownExtension.Line),
         dasharray("dasharray", KnownExtension.Line),
@@ -191,7 +191,7 @@ public class KnownExtensionAttributes {
         // those are actually extensions UNDER the line extension
         // extension groups can have their own extensions...
         lsColorBase("lsColorBase", KnownExtension.Locus, KnownExtension.Line),
-        lsWidth("lsWidth", KnownExtension.Locus, KnownExtension.Line), // same value is set for "width" independent whether lsUnits might be "PIXEL"
+        lsWidth("lsWidth", KnownExtension.Locus, KnownExtension.Line), // same value as "width"
         lsUnits("lsUnits", KnownExtension.Locus, KnownExtension.Line);
         
         //

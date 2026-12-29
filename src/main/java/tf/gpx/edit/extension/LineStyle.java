@@ -29,11 +29,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import me.himanshusoni.gpxparser.modal.Extension;
-import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.math3.util.Precision;
 import tf.gpx.edit.items.GPXLineItem;
-import tf.helper.javafx.UnitConverter;
 
 /**
  * Holder class for line style attributes from gpx_style:line or gpxx:TrackExtension / gpxx:RouteExtension.
@@ -44,9 +42,8 @@ import tf.helper.javafx.UnitConverter;
 public class LineStyle {
     public static final GarminColor DEFAULT_COLOR = GarminColor.Black;
     public static final Double DEFAULT_OPACITY = 1.0;
-    // width in gpx_style is in millimeters BUT leaflet calculates in pixel...
+    // width in gpx_style is in millimeters BUT leaflet, kml and locus map use (device independent) pixels - and so do we, see LineStyleWriter
     // default in leaflet is 2 PIXEL
-    // we work in pixel
     // TFE, 20240324: kml linestyle width is in float
     public static final Double DEFAULT_WIDTH = 2.0;
     public static final String DEFAULT_PATTERN = "";
@@ -95,16 +92,12 @@ public class LineStyle {
         }
     }
     
-    // TFE, 20221002: support for locus map lsUnits extension attribute
-    private static enum WidthUnit {
-        PIXELS,
-        MILLIMETERS
-    }
-    
     private final IStylableItem myItem;
     private final Extension myExtension;
     // any attribute that might hold a color value - besides the one from gpx_style:line
     private final KnownExtensionAttributes.KnownAttribute myColorAttribute;
+    // null if there is no extension to write to
+    private final LineStyleWriter myWriter;
     
     // support lazy loading by using Optional<>: if null, value hasn't been looked up in extension
     // we map hexColors to garmin colors - to be compatible with garmin software
@@ -112,8 +105,6 @@ public class LineStyle {
     private GarminColor myDefaultColor = DEFAULT_COLOR;
     private Optional<Double> myOpacity;
     private Optional<Double> myWidth;
-    // TFE, 20221002: set unit from extension or to "PIXEL" if non found
-    private WidthUnit myWidthUnit;
     private Optional<String> myPattern;
     private Optional<Linecap> myLinecap;
     private Optional<List<Dash>> myDashes = Optional.of(new ArrayList<>());
@@ -122,6 +113,7 @@ public class LineStyle {
         myItem = item;
         myExtension = item.getExtension();
         myColorAttribute = colorAttribute;
+        myWriter = new LineStyleWriter(myExtension, myColorAttribute);
         
         myDefaultColor = defaultCol;
     }
@@ -131,6 +123,7 @@ public class LineStyle {
         myItem = null;
         myExtension = extension;
         myColorAttribute = colorAttribute;
+        myWriter = new LineStyleWriter(myExtension, myColorAttribute);
         
         myDefaultColor = defaultCol;
     }
@@ -139,6 +132,7 @@ public class LineStyle {
         myItem = null;
         myExtension = null;
         myColorAttribute = null;
+        myWriter = null;
         
         myColor = Optional.of(color);
         myOpacity = Optional.of(opacity);
@@ -154,6 +148,7 @@ public class LineStyle {
         myItem = null;
         myExtension = null;
         myColorAttribute = lineStyle.getColorAttribute();
+        myWriter = null;
         
         myColor = Optional.of(lineStyle.getColor());
         myOpacity = Optional.of(lineStyle.getOpacity());
@@ -230,35 +225,12 @@ public class LineStyle {
 
             // worst case: use default
             if (nodeValue == null || nodeValue.isBlank()) {
-                myWidth = Optional.of(DEFAULT_WIDTH);
-            } else {
-                // we work in pixel, gpx_style in millimeter
-                // TFE, 20221002: for locus the unit might be PIXEL already
-                // TFE, 20250104: we now have our own extension that might define the unit. So we need to check both... But ours takes precedence!
-                // TFE, 20260119: we don't do things this way
-                // convert only if something to do
-                if (!WidthUnit.PIXELS.equals(getWidthUnit())) {
-                    myWidth = Optional.of(UnitConverter.getInstance().millimeterToPixel(Double.parseDouble(nodeValue)));
-                } else {
-                    myWidth = Optional.of(Double.valueOf(nodeValue));
-                }
+                nodeValue = DEFAULT_WIDTH.toString();
             }
 
+            myWidth = Optional.of(Double.valueOf(nodeValue));
         }
         return myWidth.get();
-    }
-    
-    // unit of the width in the extension
-    private WidthUnit getWidthUnit() {
-        if (myWidthUnit == null) {
-            final String extUnit = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.lsUnits);
-            myWidthUnit = EnumUtils.getEnum(
-                    WidthUnit.class, 
-                    extUnit, 
-                    // default is pixel - even so documentation says differently
-                    WidthUnit.PIXELS);
-        }
-        return myWidthUnit;
     }
     
     public Double getDefaultWidth() {
@@ -315,8 +287,8 @@ public class LineStyle {
         // set both our variable and the gpx extension
         myColor = Optional.of(inColor);
         
-        if (myExtension != null) {
-            KnownExtensionAttributes.setValueForAttribute(myExtension, myColorAttribute, inColor.name());
+        if (myWriter != null) {
+            myWriter.writeColor(inColor, getOpacity());
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();
@@ -324,19 +296,15 @@ public class LineStyle {
     }
     
     public void setColorFromHexColor(final String color) {
-        String inColor = color;
-        if (inColor == null) {
+        if (color == null) {
             throw new IllegalArgumentException("Argument is null");
         }
 
-        // match to nearest garmin color - this is our basis
-        inColor = GarminColor.getGarminColorForHexColor(inColor).name();
-
-        // set both our variable and the gpx extension
-        myColor = Optional.of(GarminColor.valueOf(inColor));
+        // match to nearest garmin color - this is our basis, the file gets the exact color as well
+        myColor = Optional.of(GarminColor.getGarminColorForHexColor(color));
         
-        if (myExtension != null) {
-            KnownExtensionAttributes.setValueForAttribute(myExtension, myColorAttribute, inColor);
+        if (myWriter != null) {
+            myWriter.writeHexColor(color, getOpacity());
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();
@@ -347,11 +315,8 @@ public class LineStyle {
         // set both our variable and the gpx extension
         myWidth = Optional.of(width);
         
-        if (myExtension != null) {
-            // TFE, 20261223: we work in pixel, the file might be in millimeter - write it as getWidth() reads it
-            final double fileWidth = WidthUnit.PIXELS.equals(getWidthUnit()) ? width
-                    : Precision.round(UnitConverter.getInstance().pixelToMillimeter(width), 4);
-            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.width, Double.toString(fileWidth));
+        if (myWriter != null) {
+            myWriter.writeWidth(width);
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();
@@ -362,8 +327,8 @@ public class LineStyle {
         // set both our variable and the gpx extension
         myOpacity = Optional.of(Precision.round(opacity, 2));
         
-        if (myExtension != null) {
-            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.opacity, Double.toString(myOpacity.get()));
+        if (myWriter != null) {
+            myWriter.writeOpacity(myOpacity.get(), getColor());
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();
@@ -374,8 +339,8 @@ public class LineStyle {
         // set both our variable and the gpx extension
         myLinecap = Optional.of(linecap);
         
-        if (myExtension != null) {
-            KnownExtensionAttributes.setValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.linecap, linecap.toString());
+        if (myWriter != null) {
+            myWriter.writeLinecap(linecap);
         }
         if (myItem != null) {
             myItem.lineStyleHasChanged();
@@ -387,7 +352,6 @@ public class LineStyle {
         myColor = null;
         myOpacity = null;
         myWidth = null;
-        myWidthUnit = null;
         myLinecap = null;
     }
     

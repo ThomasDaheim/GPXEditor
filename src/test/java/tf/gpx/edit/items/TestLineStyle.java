@@ -30,12 +30,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import me.himanshusoni.gpxparser.modal.Extension;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.KnownExtensionAttributes;
+import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.extension.LineStyle;
 
 /**
@@ -46,42 +48,166 @@ public class TestLineStyle {
     @TempDir
     Path folder;
 
-    // finding of plan 4: the width was always written in pixels, but read in the unit of the file
-    @Test
-    public void widthSurvivesSaveInUnitOfFile() throws IOException {
-        final String content = Files.readString(Path.of("src/test/resources/testxmnls.gpx"));
-        for (String unit : List.of("PIXELS", "MILLIMETERS")) {
-            final Path gpx = folder.resolve(unit + ".gpx");
-            Files.writeString(gpx, content.replace("<locus:lsUnits>PIXELS<", "<locus:lsUnits>" + unit + "<"));
-            final GPXFile gpxfile = new GPXFile(gpx.toFile());
-            gpxfile.getGPXTracks().get(0).getLineStyle().setWidth(5.0);
-            Assertions.assertTrue(gpxfile.writeToFile(gpx.toFile()));
+    private static final String LINE = "<line xmlns=\"http://www.topografix.com/GPX/gpx_style/0/2\">";
+    private static final String LOCUS_STYLE = LINE + "<color>0000FF</color><opacity>0.70</opacity><width>6.0</width>"
+            + "<extensions><locus:lsColorBase>#B30000FF</locus:lsColorBase><locus:lsWidth>6.0</locus:lsWidth><locus:lsUnits>PIXELS</locus:lsUnits></extensions></line>";
 
-            final GPXTrack saved = new GPXFile(gpx.toFile()).getGPXTracks().get(0);
-            Assertions.assertEquals(5.0, saved.getLineStyle().getWidth(), 0.01, unit);
-            if ("PIXELS".equals(unit)) {
-                Assertions.assertEquals("5.0", KnownExtensionAttributes.getValueForAttribute(saved.getExtension(), KnownExtensionAttributes.KnownAttribute.width));
+    // file with one track and one route that both have these extensions
+    private GPXFile load(final String extensions) throws IOException {
+        final Path gpx = folder.resolve("style.gpx");
+        final String node = extensions.isEmpty() ? "" : "<extensions>" + extensions + "</extensions>";
+        Files.writeString(gpx, """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxx="http://www.garmin.com/xmlschemas/GpxExtensions/v3" xmlns:locus="https://www.locusmap.app">
+                  <rte><name>Route</name>%s<rtept lat="47.000" lon="11.000"/><rtept lat="47.001" lon="11.000"/></rte>
+                  <trk><name>Track</name>%s
+                    <trkseg><trkpt lat="47.000" lon="11.000"/><trkpt lat="47.001" lon="11.000"/></trkseg>
+                  </trk>
+                </gpx>
+                """.formatted(node, node));
+        return new GPXFile(gpx.toFile());
+    }
+
+    private GPXFile reload(final GPXFile file) {
+        final Path gpx = folder.resolve("saved.gpx");
+        Assertions.assertTrue(file.writeToFile(gpx.toFile()));
+        return new GPXFile(gpx.toFile());
+    }
+
+    private static void setRed(final LineStyle style) {
+        style.setColor(GarminColor.Red);
+        style.setWidth(3.0);
+        style.setOpacity(0.5);
+        style.setLinecap(LineStyle.Linecap.Square);
+    }
+
+    private static String value(final GPXMeasurable item, final KnownAttribute attribute) {
+        return KnownExtensionAttributes.getValueForAttribute(item.getExtension(), attribute);
+    }
+
+    // values of line, then those of locus map
+    private static void assertValues(final GPXMeasurable item, final String color, final String opacity, final String width, final String locusColor) {
+        Assertions.assertEquals(
+                List.of(color, opacity, width, locusColor, width, "PIXELS"),
+                Stream.of(KnownAttribute.color, KnownAttribute.opacity, KnownAttribute.width, KnownAttribute.lsColorBase, KnownAttribute.lsWidth, KnownAttribute.lsUnits).
+                        map((attribute) -> String.valueOf(value(item, attribute))).toList());
+    }
+
+    @Test
+    public void allValuesOfNewStyle() throws IOException {
+        final GPXFile file = load("");
+        setRed(file.getGPXTracks().get(0).getLineStyle());
+        setRed(file.getGPXRoutes().get(0).getLineStyle());
+
+        final GPXFile saved = reload(file);
+        assertValues(saved.getGPXTracks().get(0), "FF0000", "0.5", "3.0", "#80FF0000");
+        Assertions.assertEquals("Red", value(saved.getGPXTracks().get(0), KnownAttribute.DisplayColor_Track));
+        Assertions.assertEquals("square", value(saved.getGPXTracks().get(0), KnownAttribute.linecap));
+        assertValues(saved.getGPXRoutes().get(0), "FF0000", "0.5", "3.0", "#80FF0000");
+        Assertions.assertEquals("Red", value(saved.getGPXRoutes().get(0), KnownAttribute.DisplayColor_Route));
+    }
+
+    @Test
+    public void styleOfLocusTrack() throws IOException {
+        final GPXFile file = load(LOCUS_STYLE);
+        assertValues(reload(file).getGPXTracks().get(0), "0000FF", "0.70", "6.0", "#B30000FF");
+
+        setRed(file.getGPXTracks().get(0).getLineStyle());
+        assertValues(reload(file).getGPXTracks().get(0), "FF0000", "0.5", "3.0", "#80FF0000");
+    }
+
+    @Test
+    public void exactColorStays() {
+        final GPXFile file = new GPXFile(new File("src/test/resources/testxmnls.gpx"));
+        final GPXTrack track = file.getGPXTracks().get(0);
+        // the nearest garmin color is the one the dialog shows
+        track.getLineStyle().setColor(GarminColor.DarkMagenta);
+        track.getLineStyle().setWidth(4.0);
+        assertValues(reload(file).getGPXTracks().get(0), "483D8B", "0.59", "4.0", "#96483D8B");
+
+        track.getLineStyle().setOpacity(1.0);
+        assertValues(reload(file).getGPXTracks().get(0), "483D8B", "1.0", "4.0", "#FF483D8B");
+
+        track.getLineStyle().setColor(GarminColor.Red);
+        assertValues(reload(file).getGPXTracks().get(0), "FF0000", "1.0", "4.0", "#FFFF0000");
+    }
+
+    // that is how the color was saved before plan 6
+    @Test
+    public void differentGarminColorIsRepaired() throws IOException {
+        final GPXFile file = load(LOCUS_STYLE + "<gpxx:TrackExtension><gpxx:DisplayColor>Magenta</gpxx:DisplayColor></gpxx:TrackExtension>");
+        final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
+        Assertions.assertEquals(GarminColor.Magenta, style.getColor());
+        style.setColor(style.getColor());
+        style.setWidth(6.0);
+        assertValues(reload(file).getGPXTracks().get(0), "FF00FF", "0.70", "6.0", "#B3FF00FF");
+    }
+
+    @Test
+    public void unreadableColorIsReplaced() throws IOException {
+        for (String color : List.of("red", "", "F00", "GGGGGG")) {
+            final GPXFile file = load(LINE + "<color>" + color + "</color></line>"
+                    + "<gpxx:TrackExtension><gpxx:DisplayColor>Cyan</gpxx:DisplayColor></gpxx:TrackExtension>");
+            final GPXTrack track = file.getGPXTracks().get(0);
+            // only the opacity: the color of the track is the garmin color
+            track.getLineStyle().setOpacity(0.5);
+            Assertions.assertEquals("#8000FFFF", value(track, KnownAttribute.lsColorBase), color);
+
+            track.getLineStyle().setColor(GarminColor.Blue);
+            Assertions.assertEquals("0000FF", value(reload(file).getGPXTracks().get(0), KnownAttribute.color), color);
+            Assertions.assertEquals("#800000FF", value(reload(file).getGPXTracks().get(0), KnownAttribute.lsColorBase), color);
+        }
+    }
+
+    @Test
+    public void transparentHasNoColor() throws IOException {
+        final GPXFile file = load(LOCUS_STYLE);
+        final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
+        style.setColor(GarminColor.Transparent);
+        style.setOpacity(0.5);
+
+        final GPXTrack saved = reload(file).getGPXTracks().get(0);
+        assertValues(saved, "000000", "0.5", "6.0", "#00000000");
+        Assertions.assertEquals(GarminColor.Transparent, saved.getLineStyle().getColor());
+    }
+
+    // widths are pixels everywhere: the same number after any number of saves, even without the values of locus map
+    @Test
+    public void widthStaysTheSameNumber() throws IOException {
+        GPXFile file = load(LOCUS_STYLE);
+        for (int i = 0; i < 3; i++) {
+            final LineStyle style = file.getGPXTracks().get(0).getLineStyle();
+            style.setWidth(style.getWidth());
+            style.setColor(GarminColor.Blue);
+            file = reload(file);
+            assertValues(file.getGPXTracks().get(0), "0000FF", "0.70", "6.0", "#B30000FF");
+
+            if (i == 1) {
+                // what other programs might do
+                final Path gpx = folder.resolve("saved.gpx");
+                final String content = Files.readString(gpx);
+                Files.writeString(gpx, content.replaceAll("(?s)(<width>6.0</width>[^<]*)<extensions>.*?</extensions>", "$1"));
+                file = new GPXFile(gpx.toFile());
+                Assertions.assertNull(value(file.getGPXTracks().get(0), KnownAttribute.lsWidth));
             }
         }
     }
 
-    // review of plan 4: "Delete attribute(s)" removes the unit from the file - the width is in pixels again
+    // review of plan 4: "Delete attribute(s)" removes all extensions
     @Test
-    public void widthInPixelsAfterDeletingExtensions() throws IOException {
-        final Path gpx = folder.resolve("deleted.gpx");
-        Files.writeString(gpx, Files.readString(Path.of("src/test/resources/testxmnls.gpx")).replace("<locus:lsUnits>PIXELS<", "<locus:lsUnits>MILLIMETERS<"));
-        final GPXFile gpxfile = new GPXFile(gpx.toFile());
-        final GPXTrack track = gpxfile.getGPXTracks().get(0);
-        // the unit is known from drawing the track
-        track.getLineStyle().getWidth();
+    public void widthAfterDeletingExtensions() throws IOException {
+        final GPXFile file = load(LOCUS_STYLE);
+        final GPXTrack track = file.getGPXTracks().get(0);
+        // known from drawing the track
+        Assertions.assertEquals(6.0, track.getLineStyle().getWidth());
 
         // what UpdateLineItemInformationAction does
         track.getExtension().setExtensionData(null);
         track.getLineStyle().reset();
+        Assertions.assertEquals(LineStyle.DEFAULT_WIDTH, track.getLineStyle().getWidth());
         track.getLineStyle().setWidth(5.0);
-        Assertions.assertTrue(gpxfile.writeToFile(gpx.toFile()));
 
-        Assertions.assertEquals(5.0, new GPXFile(gpx.toFile()).getGPXTracks().get(0).getLineStyle().getWidth(), 0.01);
+        Assertions.assertEquals(5.0, reload(file).getGPXTracks().get(0).getLineStyle().getWidth());
     }
 
     // finding of plan 5: the copy changed by the dialog wrote into the extension of the track before "Save LineStyle" was undoable
@@ -109,7 +235,7 @@ public class TestLineStyle {
     public void testIsDifferentFromDefault() {
         final Extension extension = new Extension();
         
-        LineStyle style = new LineStyle(extension, KnownExtensionAttributes.KnownAttribute.color, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack));
+        LineStyle style = new LineStyle(extension, KnownExtensionAttributes.KnownAttribute.DisplayColor_Track, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack));
         Assertions.assertFalse(LineStyle.isDifferentFromDefault(style, LineStyle.defaultColor(GPXLineItem.GPXLineItemType.GPXTrack)));
         Assertions.assertTrue(LineStyle.isDifferentFromDefault(style, GarminColor.Transparent));
 
