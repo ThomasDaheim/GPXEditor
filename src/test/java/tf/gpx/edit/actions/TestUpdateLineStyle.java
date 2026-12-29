@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tf.gpx.edit.extension.GarminColor;
+import tf.gpx.edit.extension.KnownExtensionAttributes;
+import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXTrack;
@@ -188,5 +190,68 @@ public class TestUpdateLineStyle extends GPXEditor {
         action.undoAction();
         action.doAction();
         assertBlue(track);
+    }
+
+    // two tracks of locus map with exact colors
+    private GPXFile loadLocus() throws IOException {
+        final String track = """
+                  <trk><name>%s</name>
+                    <extensions><line xmlns="http://www.topografix.com/GPX/gpx_style/0/2"><color>%s</color><opacity>0.70</opacity><width>6.0</width>
+                      <extensions><locus:lsColorBase>#B3%s</locus:lsColorBase><locus:lsWidth>6.0</locus:lsWidth><locus:lsUnits>PIXELS</locus:lsUnits></extensions>
+                    </line><locus:activity>cycling</locus:activity></extensions>
+                    <trkseg><trkpt lat="47.000" lon="11.000"/><trkpt lat="47.001" lon="11.000"/></trkseg>
+                  </trk>
+                """;
+        final Path gpx = folder.resolve("locus.gpx");
+        Files.writeString(gpx, """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1" xmlns:locus="https://www.locusmap.app">
+                """ + track.formatted("First", "483D8B", "483D8B") + track.formatted("Second", "0000FF", "0000FF") + "</gpx>");
+        final GPXFile file = new GPXFile(gpx.toFile());
+        // reading adds the garmin color
+        file.getGPXTracks().forEach((t) -> t.getLineStyle().getColor());
+        return file;
+    }
+
+    private static String value(final GPXTrack track, final KnownAttribute attribute) {
+        return KnownExtensionAttributes.getValueForAttribute(track.getExtension(), attribute);
+    }
+
+    @Test
+    public void undoRestoresLocusValues() throws IOException {
+        final GPXFile file = loadLocus();
+        final GPXTrack track = file.getGPXTracks().get(0);
+        final String before = saved(file);
+
+        final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(track), blueStyle(track));
+        for (int i = 0; i < 2; i++) {
+            Assertions.assertTrue(action.doAction());
+            Assertions.assertEquals("0000FF", value(track, KnownAttribute.color));
+            Assertions.assertEquals("#800000FF", value(track, KnownAttribute.lsColorBase));
+            Assertions.assertEquals("5.0", value(track, KnownAttribute.lsWidth));
+            Assertions.assertEquals("cycling", value(track, KnownAttribute.activity));
+
+            Assertions.assertTrue(action.undoAction());
+            Assertions.assertEquals("#B3483D8B", value(track, KnownAttribute.lsColorBase));
+            Assertions.assertEquals(before, saved(file));
+        }
+    }
+
+    @Test
+    public void exactColorPerTrack() throws IOException {
+        final GPXFile file = loadLocus();
+        final GPXTrack first = file.getGPXTracks().get(0);
+        final GPXTrack second = file.getGPXTracks().get(1);
+        final LineStyle style = new LineStyle(first.getLineStyle());
+        Assertions.assertEquals(GarminColor.DarkMagenta, style.getColor());
+        style.setWidth(4.0);
+
+        final IDoUndoAction action = new UpdateLineStyleAction(this, List.of(first, second), style);
+        Assertions.assertTrue(action.doAction());
+        Assertions.assertEquals("483D8B", value(first, KnownAttribute.color));
+        Assertions.assertEquals("#B3483D8B", value(first, KnownAttribute.lsColorBase));
+        Assertions.assertEquals("8B008B", value(second, KnownAttribute.color));
+        Assertions.assertEquals("#B38B008B", value(second, KnownAttribute.lsColorBase));
+        Assertions.assertEquals("4.0", value(second, KnownAttribute.lsWidth));
     }
 }

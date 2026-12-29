@@ -26,8 +26,11 @@
 package tf.gpx.edit.parser;
 
 import java.io.File;
+import me.himanshusoni.gpxparser.modal.Extension;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import tf.gpx.edit.extension.KnownExtensionAttributes;
+import tf.gpx.edit.extension.KnownExtensionAttributes.KnownAttribute;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXRoute;
 import tf.gpx.edit.items.GPXTrack;
@@ -130,5 +133,19 @@ public class TestKMLTracksRoutes {
     @Test
     public void testRouteKMZ() {
         testRoute(myGPXFromKMZ);
+    }
+
+    // the exact colors of the file, not the nearest ones of garmin
+    @Test
+    public void testExactColors() {
+        final Extension track = myGPXFromKML.getGPXTracks().get(0).getExtension();
+        Assertions.assertEquals("8B008B", KnownExtensionAttributes.getValueForAttribute(track, KnownAttribute.color));
+        Assertions.assertEquals("#808B008B", KnownExtensionAttributes.getValueForAttribute(track, KnownAttribute.lsColorBase));
+        Assertions.assertEquals("2.0", KnownExtensionAttributes.getValueForAttribute(track, KnownAttribute.lsWidth));
+
+//        <color>8000FF7F</color> is aabbggrr
+        final Extension route = myGPXFromKML.getGPXRoutes().get(0).getExtension();
+        Assertions.assertEquals("7FFF00", KnownExtensionAttributes.getValueForAttribute(route, KnownAttribute.color));
+        Assertions.assertEquals("#807FFF00", KnownExtensionAttributes.getValueForAttribute(route, KnownAttribute.lsColorBase));
     }
 }
