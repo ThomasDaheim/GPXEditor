@@ -28,6 +28,9 @@ package tf.gpx.edit.main;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.TimeoutException;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
@@ -40,6 +43,7 @@ import org.testfx.framework.junit5.Start;
 import org.testfx.framework.junit5.Stop;
 import org.testfx.util.WaitForAsyncUtils;
 import tf.gpx.edit.extension.GarminColor;
+import tf.gpx.edit.extension.KnownExtensionAttributes;
 import tf.gpx.edit.extension.LineStyle;
 import tf.gpx.edit.items.GPXFile;
 import tf.gpx.edit.items.GPXTrack;
@@ -47,6 +51,7 @@ import static tf.gpx.edit.main.MapTestSupport.jsString;
 import static tf.gpx.edit.main.MapTestSupport.loadGpx;
 import static tf.gpx.edit.main.MapTestSupport.polylines;
 import static tf.gpx.edit.main.MapTestSupport.waitFor;
+import tf.gpx.edit.values.EditLineStyle;
 
 /**
  * "Line style..." can be undone, list and map show the old style again (plan 5, task 4).
@@ -116,6 +121,24 @@ public class LineStyleUndoUiTest {
 
         UndoTestSupport.redo(robot, controller);
         Assertions.assertEquals(GarminColor.Blue.getJSColor() + " 7", shownStyle());
+    }
+
+    // review of plan 6: the slider ended at 10, saving any other value cut the width - for locus map as well
+    @Test
+    public void dialogKeepsWideLines(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXTrack track = loadGpx(robot, controller, folder, "wide.gpx", GPX).getGPXTracks().get(0);
+        robot.interact(() -> track.getLineStyle().setWidth(12.0));
+        UndoTestSupport.select(robot, track);
+
+        final EditLineStyle dialog = EditLineStyle.getInstance();
+        Platform.runLater(() -> dialog.editLineStyle(track.getLineStyle()));
+        waitFor("dialog", dialog::isShowing);
+        robot.interact(() -> robot.from(dialog.getScene().getRoot()).lookup((Node t) -> t instanceof Button button && "Save LineStyle".equals(button.getText())).
+                queryButton().fire());
+        waitFor("dialog closed", () -> !dialog.isShowing());
+        Assertions.assertEquals(12.0, track.getLineStyle().getWidth());
+        Assertions.assertEquals("12.0", KnownExtensionAttributes.getValueForAttribute(track.getExtension(), KnownExtensionAttributes.KnownAttribute.lsWidth));
     }
 
     @Test

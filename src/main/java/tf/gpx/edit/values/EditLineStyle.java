@@ -42,13 +42,15 @@ public class EditLineStyle extends AbstractStage {
     // http://www.javaworld.com/article/2073352/core-java/simply-singleton.html
     private final static EditLineStyle INSTANCE = new EditLineStyle();
     
+    private final static double MAX_WIDTH = 10;
+    
     private LineStyle myLineStyle;
     
     private GPXEditor myGPXEditor;
     
     // UI elements used in various methods need to be class-wide
     private final ComboBox<Line> myColorList = ColorSelection.getInstance().createColorSelectionComboBox(GarminColor.getGarminColorsAsJavaFXColors());
-    private final Slider myWidthSlider = new Slider(0, 10, 0);
+    private final Slider myWidthSlider = new Slider(0, MAX_WIDTH, 0);
     private final Slider myOpacitySlider = new Slider(0, 1, 0);
     private final ComboBox<String> myCapList = new ComboBox<>();
     
@@ -229,6 +231,8 @@ public class EditLineStyle extends AbstractStage {
     
     private void initProperties() {
         ColorSelection.getInstance().selectColorInComboBox(myColorList, myLineStyle.getColor().getJavaFXColor());
+        // TFE, 20261229: don't cut wider lines from other programs
+        myWidthSlider.setMax(Math.max(MAX_WIDTH, myLineStyle.getWidth()));
         myWidthSlider.setValue(myLineStyle.getWidth());
         myOpacitySlider.setValue(myLineStyle.getOpacity());
         for (String cap : myCapList.getItems()) {

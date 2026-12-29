@@ -267,7 +267,9 @@ public class GPXFile extends GPXMeasurable {
         for (Entry<String, String> otherEntry: otherXmlns.entrySet()) {
             // check if we have the same entry but with a different value AND SCREAM FOR HELP
             if (myXmlns.containsKey(otherEntry.getKey())) {
-                if (!myXmlns.get(otherEntry.getKey()).equals(otherXmlns.get(otherEntry.getKey()))) {
+                // locus: older files have another url, that's fine
+                if (!otherEntry.getKey().endsWith(":" + DefaultExtensionHolder.ExtensionClass.Locus.getNamespace())
+                        && !myXmlns.get(otherEntry.getKey()).equals(otherXmlns.get(otherEntry.getKey()))) {
                     System.out.println("Houston, we have a problem with " + otherEntry.getKey() + " xmlns entries.");
                 }
             } else {

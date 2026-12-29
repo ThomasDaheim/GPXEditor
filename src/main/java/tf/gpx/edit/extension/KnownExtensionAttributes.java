@@ -29,7 +29,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import me.himanshusoni.gpxparser.GPXConstants;
@@ -46,6 +45,9 @@ import org.w3c.dom.NodeList;
  * @author thomas
  */
 public class KnownExtensionAttributes {
+    // the other way to write gpx_style:line, all its children have this prefix as well
+    private final static String LINE_PREFIX = "gpx_style:";
+    
     private final static KnownExtensionAttributes INSTANCE = new KnownExtensionAttributes();
 
     // TFE, 20200802: at some time in the future this will be real classes with a real xml parser...
@@ -270,13 +272,12 @@ public class KnownExtensionAttributes {
         Node attrNode = null;
         if (attr.getParentExtension() != null) {
             // TFE, 20211119: extensions can have their own extensions...
-            final Node parentNode = extensionHolder.getExtensionNodeForClass(attr.getParentExtension());
-            final Node extensionsNode = (parentNode == null) ? null : findChild(parentNode, GPXConstants.NODE_EXTENSIONS);
+            final Node parentNode = findExtensionNode(extensionHolder, attr.getParentExtension());
+            final Node extensionsNode = (parentNode == null) ? null : findChild(parentNode, nameOf(KnownAttribute.extensions, parentNode));
             attrNode = (extensionsNode == null) ? null : findChild(extensionsNode, attr.toString());
         } else if (attr.getExtension().useSeparateNode()) {
-            final Node extNode = extensionHolder.getExtensionNodeForClass(attr.getExtension());
-            final Node namedNode = (extNode == null) ? null : findNodeOrChild(extNode, attr.getExtension().toString());
-            attrNode = (namedNode == null) ? null : findChild(namedNode, attr.toString());
+            final Node extNode = findExtensionNode(extensionHolder, attr.getExtension());
+            attrNode = (extNode == null) ? null : findChild(extNode, nameOf(attr, extNode));
         } else {
             // TFE, 20211118: for locus we have extension data that is not enclosed in a specific node but directly under <extensions>...
             attrNode = extensionHolder.getExtensionNodeForName(attr.toString());
@@ -303,31 +304,17 @@ public class KnownExtensionAttributes {
         final DefaultExtensionHolder extensionHolder = (DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId());
 
         try {
-            Node extNode = (extensionHolder == null) ? null : extensionHolder.getExtensionNodeForClass(outerExtension);
+            Node extNode = (extensionHolder == null) ? null : findExtensionNode(extensionHolder, outerExtension);
             final boolean isNewNode = (extNode == null);
             if (isNewNode) {
                 extNode = createExtensionNode(getDocument(extensionHolder), outerExtension);
             }
 
-            Node container;
+            Node container = extNode;
             if (attr.getParentExtension() != null) {
-                container = findChild(extNode, GPXConstants.NODE_EXTENSIONS);
-                if (container == null) {
-                    container = extNode.getOwnerDocument().createElement(GPXConstants.NODE_EXTENSIONS);
-                    insertInOrder(extNode, container, KnownAttribute.extensions);
-                }
-            } else {
-                container = findNodeOrChild(extNode, attr.getExtension().toString());
-                if (container == null) {
-                    container = extNode;
-                }
+                container = findOrInsertChild(extNode, KnownAttribute.extensions, extNode);
             }
-
-            Node attrNode = findChild(container, attr.toString());
-            if (attrNode == null) {
-                attrNode = extNode.getOwnerDocument().createElement(attr.toString());
-                insertInOrder(container, attrNode, attr);
-            }
+            final Node attrNode = findOrInsertChild(container, attr, extNode);
             attrNode.setTextContent(text);
 
             if (isNewNode) {
@@ -359,10 +346,25 @@ public class KnownExtensionAttributes {
         return result;
     }
     
-    private static Node findNodeOrChild(final Node node, final String name) {
-        return name.equals(node.getNodeName()) ? node : findChild(node, name);
+    // TFE, 20261229: by its own name - a converted route has gpxx:TrackExtension but might have no gpxx:RouteExtension
+    private static Node findExtensionNode(final DefaultExtensionHolder extensionHolder, final KnownExtension ext) {
+        Node result = extensionHolder.getExtensionNodeForName(ext.toString());
+        if (result == null && ext == KnownExtension.Line) {
+            result = extensionHolder.getExtensionNodeForName(LINE_PREFIX + ext);
+        }
+        if (result == null) {
+            // below another node of the same namespace
+            final Node outerNode = extensionHolder.getExtensionNodeForClass(ext);
+            result = (outerNode == null) ? null : findChild(outerNode, ext.toString());
+        }
+        return result;
     }
-
+    
+    // name of the attribute in this node of its (parent) extension
+    private static String nameOf(final KnownAttribute attr, final Node extNode) {
+        final boolean hasPrefix = attr.getExtension() == KnownExtension.Line && extNode.getNodeName().startsWith(LINE_PREFIX);
+        return hasPrefix ? LINE_PREFIX + attr : attr.toString();
+    }
     private static Node findChild(final Node node, final String name) {
         for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (name.equals(child.getNodeName())) {
@@ -372,14 +374,19 @@ public class KnownExtensionAttributes {
         return null;
     }
     
-    // TFE, 20261229: the schemas demand a sequence - our attributes are declared in that order
-    private static void insertInOrder(final Node container, final Node attrNode, final KnownAttribute attr) {
+    private static Node findOrInsertChild(final Node container, final KnownAttribute attr, final Node extNode) {
+        final Node child = findChild(container, nameOf(attr, extNode));
+        if (child != null) {
+            return child;
+        }
+        
+        // TFE, 20261229: the schemas demand a sequence - our attributes are declared in that order
         final Set<String> laterNames = new HashSet<>();
         for (KnownAttribute other : KnownAttribute.values()) {
             if (other.ordinal() > attr.ordinal() 
                     && other.getExtension() == attr.getExtension() 
                     && other.getParentExtension() == attr.getParentExtension()) {
-                laterNames.add(other.toString());
+                laterNames.add(nameOf(other, extNode));
             }
         }
         
@@ -388,10 +395,9 @@ public class KnownExtensionAttributes {
             before = before.getNextSibling();
         }
         // appends if there is no later one
-        container.insertBefore(attrNode, before);
+        return container.insertBefore(container.getOwnerDocument().createElement(nameOf(attr, extNode)), before);
     }
-    
-    private static void addExtensionNode(final Extension extension, final DefaultExtensionHolder extensionHolder, final Node extNode) {
+        private static void addExtensionNode(final Extension extension, final DefaultExtensionHolder extensionHolder, final Node extNode) {
         // there is no way to add to a NodeList :-(
         // so we need to go the way of manipulations to create a new / extended NodeList for the extension
         // WARNING: ugly hack coming up...

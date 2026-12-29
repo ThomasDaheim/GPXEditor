@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import me.himanshusoni.gpxparser.modal.Extension;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.math3.util.Precision;
 import tf.gpx.edit.items.GPXLineItem;
 
@@ -172,13 +173,13 @@ public class LineStyle {
             // BUT this is a Garmin color name
             String nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, myColorAttribute);
             
-            if (nodeValue == null || nodeValue.isBlank()) {
-                // nothing found - check line attribute
+            if (!GarminColor.isGarminDisplayColor(nodeValue)) {
+                // nothing readable found - check line attribute
                 // BUT this is a hex value
-                nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.color);
+                nodeValue = LineStyleWriter.readColor(myExtension);
                 
                 // worst case: use default
-                if (nodeValue == null || nodeValue.isBlank()) {
+                if (nodeValue == null) {
                     nodeValue = myDefaultColor.name();
                 } else {
                     // match to nearest garmin color - this is our basis
@@ -203,14 +204,7 @@ public class LineStyle {
     
     public Double getOpacity() {
         if (myOpacity == null) {
-            String nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.opacity);
-
-            // worst case: use default
-            if (nodeValue == null || nodeValue.isBlank()) {
-                nodeValue = DEFAULT_OPACITY.toString();
-            }
-
-            myOpacity = Optional.of(Double.valueOf(nodeValue));
+            myOpacity = Optional.of(limitOpacity(readNumber(KnownExtensionAttributes.KnownAttribute.opacity, DEFAULT_OPACITY)));
         }
         return Precision.round(myOpacity.get(), 2);
     }
@@ -221,16 +215,19 @@ public class LineStyle {
 
     public Double getWidth() {
         if (myWidth == null) {
-            String nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownExtensionAttributes.KnownAttribute.width);
-
-            // worst case: use default
-            if (nodeValue == null || nodeValue.isBlank()) {
-                nodeValue = DEFAULT_WIDTH.toString();
-            }
-
-            myWidth = Optional.of(Double.valueOf(nodeValue));
+            myWidth = Optional.of(readNumber(KnownExtensionAttributes.KnownAttribute.width, DEFAULT_WIDTH));
         }
         return myWidth.get();
+    }
+    
+    // default for missing and unreadable values
+    private double readNumber(final KnownExtensionAttributes.KnownAttribute attribute, final double defaultValue) {
+        final String nodeValue = KnownExtensionAttributes.getValueForAttribute(myExtension, attribute);
+        return NumberUtils.isParsable(StringUtils.trim(nodeValue)) ? Double.parseDouble(nodeValue) : defaultValue;
+    }
+    
+    private static double limitOpacity(final double opacity) {
+        return Math.min(1.0, Math.max(0.0, opacity));
     }
     
     public Double getDefaultWidth() {
@@ -325,7 +322,7 @@ public class LineStyle {
     
     public void setOpacity(final double opacity) {
         // set both our variable and the gpx extension
-        myOpacity = Optional.of(Precision.round(opacity, 2));
+        myOpacity = Optional.of(Precision.round(limitOpacity(opacity), 2));
         
         if (myWriter != null) {
             myWriter.writeOpacity(myOpacity.get(), getColor());

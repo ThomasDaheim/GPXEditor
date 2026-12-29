@@ -64,7 +64,7 @@ class LineStyleWriter {
     void writeColor(final GarminColor color, final double opacity) {
         write(myGarminColor, color.name());
 
-        final String fileColor = readColor();
+        final String fileColor = readColor(myExtension);
         if (GarminColor.Transparent.equals(color)) {
             write(KnownAttribute.color, NO_COLOR);
         } else if (fileColor == null || !color.equals(GarminColor.getGarminColorForHexColor(fileColor))) {
@@ -116,19 +116,25 @@ class LineStyleWriter {
             return;
         }
 
-        final String fileColor = readColor();
+        final String fileColor = readColor(myExtension);
         write(KnownAttribute.lsColorBase, String.format(Locale.ROOT, "#%02X%s",
                 Math.round(opacity * 255),
-                fileColor == null ? color.getHexColor() : fileColor.toUpperCase(Locale.ROOT)));
+                fileColor == null ? color.getHexColor() : fileColor));
     }
 
-    // exact color of the file, null if there is none or it isn't RRGGBB
-    private String readColor() {
-        final String result = KnownExtensionAttributes.getValueForAttribute(myExtension, KnownAttribute.color);
-        return (result != null && result.matches("[0-9A-Fa-f]{6}")) ? result : null;
+    /**
+     * @param extension track or route
+     * @return exact color of the file as RRGGBB, null if there is none or it isn't readable
+     */
+    static String readColor(final Extension extension) {
+        final String value = KnownExtensionAttributes.getValueForAttribute(extension, KnownAttribute.color);
+        if (value == null) {
+            return null;
+        }
+        final String result = value.trim().replaceFirst("^#", "").toUpperCase(Locale.ROOT);
+        return result.matches("[0-9A-F]{6}") ? result : null;
     }
-
-    private void write(final KnownAttribute attribute, final String value) {
+        private void write(final KnownAttribute attribute, final String value) {
         KnownExtensionAttributes.setValueForAttribute(myExtension, attribute, value);
     }
 }
