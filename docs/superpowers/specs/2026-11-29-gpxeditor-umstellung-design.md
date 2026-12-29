@@ -91,7 +91,7 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | U11 | 28.12.2026 | Einfg kopiert wie Strg+V, Umschalt+Einfg wie Umschalt+Strg+V; die Reihenfolge bleibt wie im Baum. Ziehen verschiebt, mit Strg kopiert es. |
 | U12 | 28.12.2026 | Undo an Metadaten lädt das Formular neu; nicht gespeicherte Eingaben gehen dabei verloren. Nach „New…“ bleibt die Markierung, wo sie ist. |
 | L1 (F11) | 29.12.2026 | LocusMap: gebraucht wird nur der Linienstil (`line` mit `locus:lsColorBase`, `lsWidth`, `lsUnits` in deren `extensions`); Vorlage sind sechs aufgezeichnete Tracks des Nutzers. „Line style“ schreibt `color`, `opacity`, `width` und die Locus-Werte passend zueinander, bei jedem Track und jeder Route, auch in Dateien, die nicht aus Locus stammen. `locus:activity` wird nur gelesen. |
-| L2 | 29.12.2026 | Breite: das Schema von `gpx_style` sagt Millimeter, LocusMap und andere Programme nehmen Pixel. Gelesen wird Pixel, außer `lsUnits` sagt Millimeter; geschrieben wird immer Pixel. Ersetzt den ersten Teil von B4. |
+| L2 | 29.12.2026 | Breite: `width` wird in Millimetern geschrieben, wie `gpx_style.xsd` es festlegt (Wunsch des Nutzers: nicht gegen die Spezifikation), `lsWidth` mit `lsUnits` in Pixeln, umgerechnet mit festen 96 Pixeln je Zoll. Breitentest des Nutzers in LocusMap: Locus zeichnet nach `lsWidth`, `width` allein liest es als Pixel. Gelesen wird deshalb zuerst `lsWidth`, sonst `width` – ohne `lsUnits` als Pixel, sonst sähen vorhandene Dateien anders aus. In Kauf genommen: Programme, die nur `width` lesen und Pixel erwarten, zeichnen dünner. Ersetzt den ersten Teil von B4. |
 | L3 | 29.12.2026 | Eine genaue Farbe in der Datei bleibt, wenn die gewählte Garmin-Farbe schon die nächstliegende zu ihr ist – sonst würde eine Änderung nur der Breite die Locus-Farbe runden. |
 | L4 | 29.12.2026 | `xmlns:locus` steht wie die Garmin-Angaben immer im Kopf; eine vorhandene (ältere Dateien: `http://www.locusmap.eu`) bleibt. Welche Angaben in den Kopf kommen, wird mit 6b einstellbar. |
 | L5 | 29.12.2026 | Welche Attribute ein Linienstil schreibt, entscheidet nur noch eine Klasse (`LineStyleWriter`), damit 6b dort ansetzen kann. |
@@ -131,7 +131,7 @@ Was heute an Garmin hängt:
 - **LocusMap:** `TrackActivity` kennt nur walking, driving, cycling und none; andere Werte (z. B. hiking) führen zu einer Exception, sobald jemand sie abfragt (heute nur Tests).
 - **Bleibt voraussichtlich, trotz Namen:** `GarminCrapFilter` (Messfehler am Trackanfang), Symbolnamen und Icons der Wegpunkte (`MarkerManager`, `KMLConstants`) und `TrackPointExtension` (Puls, Trittfrequenz, Temperatur) – diese Extension schreibt auch LocusMap.
 
-Für den Plan zu klären: Voreinstellung; beides gleichzeitig; was mit vorhandenen Angaben des abgewählten Formats geschieht (stehen lassen, mitändern oder entfernen); freie Farbwahl im Dialog.
+Für den Plan zu klären: Voreinstellung; beides gleichzeitig; was mit vorhandenen Angaben des abgewählten Formats geschieht (stehen lassen, mitändern oder entfernen); freie Farbwahl im Dialog; Einheit von `width`, wenn LocusMap abgewählt ist (ohne `lsWidth` fehlt beim Wiederlesen der Hinweis, dass es Millimeter sind).
 
 Ergebnis Plan 3a (02.12.2026, GeoHelper ..e0013a3, GeoTagger ..8bb5be2, GPXEditor ..e5ec4ec): Startzeit gemessen mit
 `tools/measure-startup.ps1` (je 5 Starts, Kacheln aus dem Netz, fester Kartenmittelpunkt) – warm verglichen „window“
