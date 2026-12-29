@@ -31,6 +31,7 @@ import java.util.Map;
 import static java.util.Map.entry;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import javafx.scene.control.CheckBox;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
@@ -83,6 +84,9 @@ public class PreferenceEditorUiTest {
 
     @Stop
     public void stop() {
+        // the unit tests use the same node and need the defaults
+        GPXEditorPreferences.store().remove(GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getKey());
+        GPXEditorPreferences.store().remove(GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.getKey());
         UiTestSupport.reset(manager);
     }
 
@@ -108,5 +112,33 @@ public class PreferenceEditorUiTest {
             checks.addAll(results.toList());
         }
         Assertions.assertAll(checks);
+    }
+
+    @Test
+    public void extensionSettings(final FxRobot robot) throws TimeoutException {
+        UiTestSupport.waitUntilStarted(manager);
+        final PreferenceEditor editor = PreferenceEditor.getInstance();
+        // not the defaults
+        GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.put(true);
+        GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.put(false);
+        robot.interact(() -> {
+            editor.initPreferences();
+            editor.savePreferences();
+        });
+        Assertions.assertEquals(Boolean.TRUE, GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getAsType());
+        Assertions.assertEquals(Boolean.FALSE, GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.getAsType());
+
+        robot.interact(() -> {
+            editor.initPreferences();
+            checkBox(editor, "#writeGarminExtensions").setSelected(false);
+            checkBox(editor, "#writeLocusExtensions").setSelected(true);
+            editor.savePreferences();
+        });
+        Assertions.assertEquals(Boolean.FALSE, GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getAsType());
+        Assertions.assertEquals(Boolean.TRUE, GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.getAsType());
+    }
+
+    private static CheckBox checkBox(final PreferenceEditor editor, final String id) {
+        return Assertions.assertInstanceOf(CheckBox.class, editor.getGridPane().lookup(id), id);
     }
 }

@@ -181,6 +181,10 @@ public class PreferenceEditor extends AbstractStage {
     private final TextField exifToolPathText = initWideTextField(new TextField(), 400);
     private final Label exifToolCheckLabel = new Label();
 
+    // TFE, 20261229: formats of line styles (plan 6b)
+    private final CheckBox writeGarminChkBox = new CheckBox();
+    private final CheckBox writeLocusChkBox = new CheckBox();
+
     private final CheckBox panToCurrentLocationBox = new CheckBox();
     private final CheckBox validateXMLChkBox = new CheckBox();
 
@@ -742,6 +746,21 @@ public class PreferenceEditor extends AbstractStage {
         
         rowNum++;
         // separator
+        addSectionHeader(new Label("Extensions in GPX files"), rowNum);
+
+        rowNum++;
+        // which formats are written?
+        writeGarminChkBox.setId("writeGarminExtensions");
+        addPrefInput("Write Garmin extensions:", writeGarminChkBox,
+                "Color of tracks and routes for Garmin devices and programs - restricts the line color to the 17 colors Garmin knows",
+                0, rowNum);
+        writeLocusChkBox.setId("writeLocusExtensions");
+        addPrefInput("Write LocusMap extensions:", writeLocusChkBox,
+                "Color, opacity and width of tracks and routes for LocusMap",
+                2, rowNum);
+
+        rowNum++;
+        // separator
         addSectionHeader(new Label("Misc"), rowNum);
         
         rowNum++;
@@ -1010,6 +1029,9 @@ public class PreferenceEditor extends AbstractStage {
         initSmoothingParms(GPXEditorPreferences.SMOOTHING_ALGORITHM.getAsType());
         elevationChkBox.setSelected(GPXEditorPreferences.DO_SMOOTHING_FOR_ELEVATION.getAsType());
         
+        writeGarminChkBox.setSelected(GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getAsType());
+        writeLocusChkBox.setSelected(GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.getAsType());
+
         panToCurrentLocationBox.setSelected(GPXEditorPreferences.PAN_TO_CURRENTLOCATION_ON_START.getAsType());
         validateXMLChkBox.setSelected(GPXEditorPreferences.VALIDATE_XML_FORMAT.getAsType());
     }
@@ -1101,6 +1123,9 @@ public class PreferenceEditor extends AbstractStage {
         GPXEditorPreferences.HEATMAP_COLORMAPPING.put(EnumHelper.getInstance().selectedEnumChoiceBox(ColorMapping.class, heatColorChoiceBox));
         GPXEditorPreferences.HEATMAP_OPACITYDISTRIBUTION.put(EnumHelper.getInstance().selectedEnumChoiceBox(OpacityDistribution.class, opacDistChoiceBox));
         GPXEditorPreferences.HEATMAP_EVENTRADIUS.put(Math.max(Double.valueOf("0"+eventText.getText().trim()), 0));
+
+        GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.put(writeGarminChkBox.isSelected());
+        GPXEditorPreferences.WRITE_LOCUS_EXTENSIONS.put(writeLocusChkBox.isSelected());
 
         GPXEditorPreferences.PAN_TO_CURRENTLOCATION_ON_START.put(panToCurrentLocationBox.isSelected());
         GPXEditorPreferences.VALIDATE_XML_FORMAT.put(validateXMLChkBox.isSelected());

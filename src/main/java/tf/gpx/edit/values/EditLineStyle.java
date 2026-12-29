@@ -9,6 +9,7 @@ import javafx.event.ActionEvent;
 import javafx.geometry.HPos;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
@@ -26,6 +27,7 @@ import jfxtras.styles.jmetro.JMetro;
 import jfxtras.styles.jmetro.Style;
 import tf.gpx.edit.extension.GarminColor;
 import tf.gpx.edit.extension.LineStyle;
+import tf.gpx.edit.helper.GPXEditorPreferences;
 import tf.gpx.edit.main.GPXEditor;
 import tf.gpx.edit.main.GPXEditorManager;
 import tf.helper.javafx.AbstractStage;
@@ -50,6 +52,8 @@ public class EditLineStyle extends AbstractStage {
     
     // UI elements used in various methods need to be class-wide
     private final ComboBox<Line> myColorList = ColorSelection.getInstance().createColorSelectionComboBox(GarminColor.getGarminColorsAsJavaFXColors());
+    // TFE, 20261229: any color unless garmin extensions are written - only one of both is visible (plan 6b)
+    private final ColorPicker myColorPicker = new ColorPicker();
     private final Slider myWidthSlider = new Slider(0, MAX_WIDTH, 0);
     private final Slider myOpacitySlider = new Slider(0, 1, 0);
     private final ComboBox<String> myCapList = new ComboBox<>();
@@ -83,6 +87,12 @@ public class EditLineStyle extends AbstractStage {
         
         getGridPane().add(myColorList, 1, rowNum);
         GridPane.setMargin(myColorList, INSET_TOP);
+
+        GarminColor.getGarminColorsAsJavaFXColors().stream().
+                filter((color) -> !Color.TRANSPARENT.equals(color)).
+                forEach(myColorPicker.getCustomColors()::add);
+        getGridPane().add(myColorPicker, 1, rowNum);
+        GridPane.setMargin(myColorPicker, INSET_TOP);
         
         rowNum++;
         // 2nd row: width
@@ -143,6 +153,20 @@ public class EditLineStyle extends AbstractStage {
                 return;
             }
             myDemoLine.setStroke(t1.getStroke());
+        });
+        myColorPicker.valueProperty().addListener((ov, t, t1) -> {
+            if (t1 == null) {
+                return;
+            }
+            myDemoLine.setStroke(withoutOpacity(t1));
+        });
+        // not with each change of the value: that comes while the sliders of "Custom Color" are moved, too
+        myColorPicker.setOnAction((ActionEvent event) -> {
+            final Color color = myColorPicker.getValue();
+            if (color != null && !color.isOpaque()) {
+                myOpacitySlider.setValue(color.getOpacity());
+                myColorPicker.setValue(withoutOpacity(color));
+            }
         });
         myWidthSlider.valueProperty().addListener((ov, t, t1) -> {
             if (t1 == null) {
@@ -230,7 +254,22 @@ public class EditLineStyle extends AbstractStage {
     }
     
     private void initProperties() {
-        ColorSelection.getInstance().selectColorInComboBox(myColorList, GarminColor.getGarminColorForJavaFXColor(myLineStyle.getColor()).getJavaFXColor());
+        final boolean onlyGarminColors = GPXEditorPreferences.WRITE_GARMIN_EXTENSIONS.getAsType();
+        myColorList.setVisible(onlyGarminColors);
+        myColorList.setManaged(onlyGarminColors);
+        myColorPicker.setVisible(!onlyGarminColors);
+        myColorPicker.setManaged(!onlyGarminColors);
+
+        if (onlyGarminColors) {
+            ColorSelection.getInstance().selectColorInComboBox(myColorList, GarminColor.getGarminColorForJavaFXColor(myLineStyle.getColor()).getJavaFXColor());
+        } else {
+            if (Color.TRANSPARENT.equals(myLineStyle.getColor())) {
+                // only garmin has such a color, all others have the opacity
+                myLineStyle.setColor(Color.BLACK);
+                myLineStyle.setOpacity(0.0);
+            }
+            myColorPicker.setValue(myLineStyle.getColor());
+        }
         // TFE, 20261229: don't cut wider lines from other programs
         myWidthSlider.setMax(Math.max(MAX_WIDTH, myLineStyle.getWidth()));
         myWidthSlider.setValue(myLineStyle.getWidth());
@@ -251,9 +290,13 @@ public class EditLineStyle extends AbstractStage {
     }
     
     private void setLineStyle() {
-        myLineStyle.setColor((Color) myColorList.getSelectionModel().getSelectedItem().getUserData());
+        myLineStyle.setColor(myColorList.isVisible() ? (Color) myColorList.getSelectionModel().getSelectedItem().getUserData() : myColorPicker.getValue());
         myLineStyle.setWidth(myWidthSlider.getValue());
         myLineStyle.setOpacity(myOpacitySlider.getValue());
         myLineStyle.setLinecap(LineStyle.Linecap.valueOf(myCapList.getSelectionModel().getSelectedItem()));
+    }
+
+    private static Color withoutOpacity(final Color color) {
+        return Color.color(color.getRed(), color.getGreen(), color.getBlue());
     }
 }
