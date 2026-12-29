@@ -56,7 +56,7 @@ Beispiel Rot, 3 Pixel, Deckkraft 0,5 auf einem Track ohne Extensions:
 ```
 
 - `lsColorBase` = `#AARRGGBB`, `AA` = `Math.round(Deckkraft * 255)` (0.70 → `B3`, 0.59 → `96`, wie in echten Locus-Dateien).
-- Breiten sind überall Pixel, beim Lesen und beim Schreiben, ohne Umrechnung. `lsWidth` ist derselbe Text wie `width`, `lsUnits` immer `PIXELS`. Das weicht bewusst von `gpx_style.xsd` ab (Millimeter), so wie LocusMap und die anderen Programme (L2).
+- Breiten sind überall geräteunabhängige Pixel, beim Lesen und beim Schreiben, ohne Umrechnung. `lsWidth` ist derselbe Text wie `width`, `lsUnits` immer `PIXELS`. Das weicht bewusst von `gpx_style.xsd` ab (Millimeter), so wie LocusMap und die anderen Programme (L2).
 - Gelesen wird wie bisher `width`; `lsUnits` wird nicht mehr ausgewertet.
 - `color` bleibt stehen, wenn die gewählte Garmin-Farbe schon die nächstliegende zu ihr ist – sonst würde Speichern ohne Farbwechsel eine genaue Locus-Farbe runden. `lsColorBase` folgt immer `color`.
 - `Transparent` hat keine eigene RGB-Farbe: `color` = `000000`, `lsColorBase` = `#00000000`, unabhängig von der Deckkraft.
