@@ -320,6 +320,7 @@ public class KnownExtensionAttributes {
             if (isNewNode) {
                 addExtensionNode(extension, extensionHolder, extNode);
             }
+            moveGarminBeforeLine((DefaultExtensionHolder) extension.getExtensionData(DefaultExtensionParser.getInstance().getId()));
         } catch (ParserConfigurationException ex) {
             Logger.getLogger(KnownExtensionAttributes.class.getName()).log(Level.SEVERE, null, ex);
         }
@@ -365,6 +366,7 @@ public class KnownExtensionAttributes {
         final boolean hasPrefix = attr.getExtension() == KnownExtension.Line && extNode.getNodeName().startsWith(LINE_PREFIX);
         return hasPrefix ? LINE_PREFIX + attr : attr.toString();
     }
+    
     private static Node findChild(final Node node, final String name) {
         for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (name.equals(child.getNodeName())) {
@@ -397,7 +399,27 @@ public class KnownExtensionAttributes {
         // appends if there is no later one
         return container.insertBefore(container.getOwnerDocument().createElement(nameOf(attr, extNode)), before);
     }
-        private static void addExtensionNode(final Extension extension, final DefaultExtensionHolder extensionHolder, final Node extNode) {
+    
+    // TFE, 20261229: locus map takes the last element - gpxx:DisplayColor behind the line replaces its exact color and opacity
+    private static void moveGarminBeforeLine(final DefaultExtensionHolder extensionHolder) {
+        final Node lineNode = findExtensionNode(extensionHolder, KnownExtension.Line);
+        if (lineNode == null) {
+            return;
+        }
+        
+        final Set<String> garminNames = Set.of(KnownExtension.TrackExtension.toString(), KnownExtension.RouteExtension.toString());
+        Node node = lineNode.getNextSibling();
+        while (node != null) {
+            final Node nextNode = node.getNextSibling();
+            if (garminNames.contains(node.getNodeName())) {
+                // moves the node, the NodeList of the holder follows
+                lineNode.getParentNode().insertBefore(node, lineNode);
+            }
+            node = nextNode;
+        }
+    }
+    
+    private static void addExtensionNode(final Extension extension, final DefaultExtensionHolder extensionHolder, final Node extNode) {
         // there is no way to add to a NodeList :-(
         // so we need to go the way of manipulations to create a new / extended NodeList for the extension
         // WARNING: ugly hack coming up...

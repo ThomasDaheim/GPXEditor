@@ -270,6 +270,46 @@ public class TestLineStyle {
         }
     }
 
+    // locus map takes the last element: a garmin color behind the line replaces its exact color and opacity
+    @Test
+    public void garminColorIsBeforeLine() throws IOException {
+        final String garmin = "<gpxx:%1$s><gpxx:DisplayColor>Blue</gpxx:DisplayColor></gpxx:%1$s>";
+        final String both = garmin.formatted("TrackExtension") + garmin.formatted("RouteExtension");
+        final String prefixed = "<gpx_style:line xmlns:gpx_style=\"http://www.topografix.com/GPX/gpx_style/0/2\"><gpx_style:color>0000FF</gpx_style:color></gpx_style:line>";
+
+        // only shown: adds the garmin color
+        final GPXFile shown = load(LOCUS_STYLE + "<locus:activity>cycling</locus:activity>");
+        for (boolean isRoute : List.of(true, false)) {
+            Assertions.assertEquals(GarminColor.Blue, styledItem(shown, isRoute).getLineStyle().getColor());
+        }
+        reload(shown);
+        assertGarminColorIsBeforeLine("shown");
+
+        for (String extensions : List.of("", LOCUS_STYLE, LOCUS_STYLE + both, both + LOCUS_STYLE, prefixed + both)) {
+            final GPXFile file = load(extensions);
+            for (boolean isRoute : List.of(true, false)) {
+                styledItem(file, isRoute).getLineStyle().setWidth(5.0);
+                // and once more after the nodes have been moved
+                styledItem(file, isRoute).getLineStyle().setColor(GarminColor.Red);
+                styledItem(file, isRoute).getLineStyle().setOpacity(0.5);
+            }
+            final GPXFile saved = reload(file);
+            assertGarminColorIsBeforeLine(extensions);
+            for (boolean isRoute : List.of(true, false)) {
+                assertValues(styledItem(saved, isRoute), "FF0000", "0.5", "5.0", "#80FF0000");
+                Assertions.assertEquals(GarminColor.Red, styledItem(saved, isRoute).getLineStyle().getColor());
+            }
+        }
+    }
+
+    private void assertGarminColorIsBeforeLine(final String message) throws IOException {
+        final String content = Files.readString(folder.resolve("saved.gpx"));
+        for (String item : List.of(content.substring(content.indexOf("<rte>"), content.indexOf("<rtept")), content.substring(content.indexOf("<trk>"), content.indexOf("<trkseg>")))) {
+            final int line = Math.max(item.indexOf("<line"), item.indexOf("<gpx_style:line"));
+            Assertions.assertTrue(line > 0 && item.contains("<gpxx:DisplayColor>"), message + ": " + item);
+            Assertions.assertTrue(item.lastIndexOf("</gpxx:") < line, message + ": " + item);
+        }
+    }
     // the number stays, whatever the unit says
     @Test
     public void unitOfWidthIsIgnored() throws IOException {

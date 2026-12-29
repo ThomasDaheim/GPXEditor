@@ -134,7 +134,8 @@ class LineStyleWriter {
         final String result = value.trim().replaceFirst("^#", "").toUpperCase(Locale.ROOT);
         return result.matches("[0-9A-F]{6}") ? result : null;
     }
-        private void write(final KnownAttribute attribute, final String value) {
+
+    private void write(final KnownAttribute attribute, final String value) {
         KnownExtensionAttributes.setValueForAttribute(myExtension, attribute, value);
     }
 }
