@@ -110,10 +110,7 @@ Arbeitsbranch `NoRestForTheWicked`, keine Feature-Branches; Pushes, Releases und
 | W7 | 30.12.2026 | Startseite: Die gpx geht aufs Smartphone (LocusMap); Garmin benutzt der Nutzer nicht mehr. |
 | W8 | 30.12.2026 | Die Hilfsmethoden für Screenshots werden aus GeoTagger kopiert, eine gemeinsame Testbibliothek lohnt dafür nicht. |
 
-Noch offen (bis zu den jeweiligen Plänen): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format),
-File-tree, Sidebar, Seite Installation, Online-Hilfe über
-`java.awt.Desktop`).„File-tree“, Sidebar, Seite „Installation“, Online-Hilfe über
-`java.awt.Desktop`).
+Noch offen (bis zum jeweiligen Plan): F8 Gegenprobe openelevation-Bug (Neustart, Download-Format). F12 Wiki: entschieden mit W1–W8.
 
 ## Pläne
 
