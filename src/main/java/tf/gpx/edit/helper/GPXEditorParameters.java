@@ -53,7 +53,8 @@ public class GPXEditorParameters {
     private List<String> argsList;
     private List<String> optsList;
 
-    private GPXEditorParameters() {
+    // not private: the tests need a new instance
+    GPXEditorParameters() {
         // Exists only to defeat instantiation.
     }
 
@@ -84,7 +85,7 @@ public class GPXEditorParameters {
         options.addOption(GPXEditorParameters.CmdOps.reduceAlgorithm.toString(), 
                 GPXEditorParameters.CmdOps.reduceAlgorithm.toString(), 
                 true, 
-                "Track reduction algorithm - <arg> can be \"DouglasPeucker\" or \"ReumannWitkam\"");
+                "Track reduction algorithm - <arg> can be \"DouglasPeucker\", \"VisvalingamWhyatt\" or \"ReumannWitkam\"");
         options.addOption(GPXEditorParameters.CmdOps.reduceEpsilon.toString(), 
                 GPXEditorParameters.CmdOps.reduceEpsilon.toString(), 
                 true, 
@@ -164,6 +165,9 @@ public class GPXEditorParameters {
                         // System.out.println("Option reduceAlgorithm found: " + value);
                         reduceAlgorithm = WaypointReduction.ReductionAlgorithm.DouglasPeucker;
                         break;
+                    case "VisvalingamWhyatt":
+                        reduceAlgorithm = WaypointReduction.ReductionAlgorithm.VisvalingamWhyatt;
+                        break;
                     case "ReumannWitkam":
                         // System.out.println("Option reduceAlgorithm found: " + value);
                         reduceAlgorithm = WaypointReduction.ReductionAlgorithm.ReumannWitkam;
@@ -199,8 +203,11 @@ public class GPXEditorParameters {
             }
             
             if (command.hasOption(GPXEditorParameters.CmdOps.gpxFiles.toString())) {
-                value = command.getOptionValue(GPXEditorParameters.CmdOps.gpxFiles.toString());
-                gpxFiles = Arrays.asList(value.split("\\*"));
+                // TFE, 20261230: all files behind the option, not only the first one - java on windows replaces wildcards by the
+                // list of files. No split at "*" anymore: remaining wildcards are resolved when the files are opened
+                gpxFiles = new ArrayList<>();
+                gpxFiles.add(command.getOptionValue(GPXEditorParameters.CmdOps.gpxFiles.toString()));
+                gpxFiles.addAll(command.getArgList());
                 // System.out.println("Option gpxFiles found: " + value);
             }
             
