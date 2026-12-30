@@ -1,6 +1,8 @@
 # GPXEditor
 JavaFX editor for gpx files
 
+How to install and use it is described in the [wiki](https://github.com/ThomasDaheim/GPXEditor/wiki).
+
 And why would anyone need a new gpx file editor?
 
 Unfortunately, my old working horse GPS-Track-Analyse.NET isn't maintained and updated anymore. While its still doing all its things perfectly it lacks three features:
@@ -332,77 +334,15 @@ Major update! With switching to leaflet.js a whole universe of add. functionalit
 * run fixing algorithm an delete points on all selected tracks (also support multiple selection of track in different files)
 * run selected reduction algorithm an delete points (also support multiple selection of track in different files)
 
-## Following parameters are supported via command line:
+## Command line
 
-Update v1.2
-Only list of gpx files: all files will be opened in the editor
-
-Should all files be merged into one?
-```
---mergeFiles
-```
-
-Should all tracks be merged into one?
-```
---mergeTracks
-```
-
-Should track reduction be done?
-```
---reduceTracks
-```
-
-With what algorithm?
-```
---reduceAlgorithm="DouglasPeucker" or "VisvalingamWhyatt" or "ReumannWitkam"
-```
-
-With what parameter?
-```
---reduceEpsilon=double value to use as parameter for the reduction algorithm
-```
-
-Should track fixing be done?
-```
---fixTracks
-```
-
-With what parameter?
-```
---fixDistance=double value to use as parameter for the fixing algorithm
-```
-
-Should empty tracksegments, tracks, files be deleted?
-```
---deleteEmpty
-```
-
-What counts as empty?
-```
---deleteCount=integer value to indicate up to how many items a tracksegment / track / file should be treated as "empty"
-```
-
-Please note, that paremeters will be executed in the order they where passed! So
-
-```
--mergeFiles -mergeTracks
-```
-
-leads to one file containing all tracks combined into one, whereas 
-
-```
--mergeTracks -mergeFiles
-```
-
-leads to one file with all tracks combined per input file
-
-Also, deletion is done "bottom up". So if your gpx file only contains track segments with less waypoints that the limit the whole file will be deleted.
+GPXEditor can process files without its window: merge, reduce, fix and delete empty tracks. All parameters are described in the [wiki](https://github.com/ThomasDaheim/GPXEditor/wiki/Batch-processing-via-command-line).
 
 DISCLAIMER: This has been tested randomly with my gpx files. There is an initial version of the test harness but still: Use at your own risk!
 
 ## run & try
 
-Make sure you have Java 8 SDK installed.
+Make sure you have a JDK 25 installed and my libraries in the local maven repository - see [Installation](https://github.com/ThomasDaheim/GPXEditor/wiki/Installation).
 
 You can try to run and use this application by
 
