@@ -32,13 +32,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import org.apache.commons.io.FilenameUtils;
 import tf.gpx.edit.helper.GPXEditorParameters;
 import tf.gpx.edit.helper.GPXFileHelper;
 import tf.gpx.edit.helper.GPXStructureHelper;
 import tf.gpx.edit.items.GPXFile;
+import tf.gpx.edit.items.GPXLineItem;
+import tf.gpx.edit.items.GPXWaypoint;
 
 /**
  *
@@ -57,6 +62,18 @@ public class GPXEditorBatch extends GPXEditor {
         return INSTANCE;
     }
     
+    /**
+     * Removes waypoints directly - without window there is nothing to refresh and nothing to undo.
+     *
+     * @param wayPoints waypoints to remove, from any number of tracks, routes and files
+     */
+    @Override
+    public void deleteWaypoints(final List<GPXWaypoint> wayPoints) {
+        final Map<GPXLineItem, Set<GPXWaypoint>> byParent = wayPoints.stream().collect(Collectors.groupingBy(GPXWaypoint::getParent, Collectors.toSet()));
+        byParent.forEach((parent, toDelete) ->
+                parent.setGPXWaypoints(parent.getGPXWaypoints().stream().filter((t) -> !toDelete.contains(t)).collect(Collectors.toList())));
+    }
+
     public boolean executeBatchProecssing() {
         boolean result = true;
         
