@@ -114,6 +114,8 @@ public class FindStationariesUiTest {
         Assertions.assertEquals(WALK + STOP + WALK, waypoints.getItems().size(), "nothing is removed");
         Assertions.assertTrue(waypoints.getItems().filtered(GPXWaypoint::isHighlight).size() >= 30, "stop is found");
         // the list as shown: found waypoints in red, the others not
+        // the row below the mouse pointer is grey instead of red
+        robot.moveTo(fileList);
         robot.interact(() -> waypoints.scrollTo(0));
         WaitForAsyncUtils.waitForFxEvents();
         final List<TableRow<?>> rows = waypoints.lookupAll(".table-row-cell").stream().<TableRow<?>>map((node) -> (TableRow<?>) node)
