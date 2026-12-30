@@ -22,6 +22,8 @@
 //   gradlew dependencyUpdates    -> list newer versions of all dependencies
 //   gradlew test --tests "*NonUITests" -> test suite of all non-UI tests
 //   gradlew onlineTest           -> only the tests that need the internet (tag "Online") - see section "Tests" below
+//   gradlew wikiScreenshots      -> screenshots for the wiki in build/wiki-screenshots/images - opens windows, needs the
+//                                   internet for the map
 //
 // How JavaFX is wired (GPXEditor itself is non-modular, i.e. runs from the classpath)
 //   - compile: JavaFX jars on the classpath are sufficient, no module path needed
@@ -363,7 +365,7 @@ tasks.named('test', Test) {
     systemProperty 'tf.geo.map.offlineTiles', 'true'
     useJUnitPlatform {
         if (!testsFiltered) {
-            excludeTags 'UI', 'Online'
+            excludeTags 'UI', 'Online', 'Screenshots'
             excludeEngines 'junit-platform-suite'
         }
     }
@@ -463,6 +465,28 @@ tasks.register('uiTestScreen', Test) {
     configureUiTests(it)
 }
 
+// screenshots for the wiki (TFE, 20261230 - plan 7): gradlew wikiScreenshots -> build/wiki-screenshots/images/*.png
+// on the screen, with a calculated sample tour - NOT a test: the map loads its tiles from the internet, so it never runs in
+// test, uiTest or uiTestScreen (tag "Screenshots")
+def wikiScreenshotsDir = layout.buildDirectory.dir('wiki-screenshots')
+tasks.register('wikiScreenshots', Test) {
+    group = 'documentation'
+    description = 'Creates the screenshots of the wiki - opens windows, keep hands off mouse and keyboard; needs the internet for the map.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'Screenshots'
+        excludeEngines 'junit-platform-suite'
+    }
+    mustRunAfter 'test'
+    systemProperty 'gpxeditor.wikiScreenshots.dir', wikiScreenshotsDir.get().asFile.absolutePath
+    // local time of the sample tour and English texts - the same on every machine
+    systemProperty 'user.timezone', 'America/Los_Angeles'
+    systemProperty 'user.language', 'en'
+    systemProperty 'user.country', 'US'
+    // the screenshots are the result, there is nothing to be up to date
+    outputs.upToDateWhen { false }
+}
 // ---------------------------------------------------------------------------------------------------------------------
 // TFE, 20261026: Windows exe via jpackage - own java runtime incl. javafx, no installed java required
 //   gradlew jpackageImage     -> build/jpackage/image/GPXEditor/GPXEditor.exe (portable folder)

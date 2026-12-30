@@ -80,7 +80,8 @@ public class GPXEditorBatchUiTest {
 
     @AfterEach
     public void tearDown() {
-        GPXStructureHelper.getInstance().setCallback(null);
+        // GPXEditor is started only once per JVM - the following tests need it as callback again
+        GPXStructureHelper.getInstance().setCallback(UiTestSupport.runningController());
     }
 
     private GPXFile load(final String content) throws IOException {

@@ -100,6 +100,13 @@ final class UiTestSupport {
     }
 
     /**
+     * @return controller of the GPXEditor already started in this JVM, null if there is none - for tests that replace it as callback
+     */
+    static GPXEditor runningController() {
+        return running != null ? running.getController() : null;
+    }
+
+    /**
      * Leaves the started GPXEditor as the next test expects it: no files loaded - call it in {@code @Stop}.
      *
      * @param manager the started application
