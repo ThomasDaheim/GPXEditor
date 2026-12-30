@@ -606,6 +606,10 @@ public class GPXMeasurableView implements IPreferencesHolder {
                         UsefulKeyCodes.SHIFT_DEL.match(event) ||
                         UsefulKeyCodes.DEL.match(event)) {
                     //System.out.println("Control+C Control+V or pressed");
+                    // TFE, 20261230: ctrl+x is the shortcut of "Exit" as well - cut must not close GPXEditor
+                    if (UsefulKeyCodes.CNTRL_X.match(event)) {
+                        event.consume();
+                    }
                     
                     if (!myTreeTableView.getSelectionModel().getSelectedItems().isEmpty()) {
                         // TFE, 2018061: CNTRL+C, CNTRL+X and SHFT+DEL entries keys, DEL doesn't

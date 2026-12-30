@@ -26,6 +26,8 @@
 package tf.gpx.edit.algorithms;
 
 import java.io.File;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -53,5 +55,25 @@ public class TestGarminCrapFilter {
         for (int i = 1; i <= 261; i++) {
             Assertions.assertTrue(keep[i]);
         }
+    }
+
+    @Test
+    public void keepsAllPointsOfShortTracks() {
+        final GPXFile gpxfile = new GPXFile(new File("src/test/resources/testgarmincrapfilter.gpx"));
+        final List<GPXWaypoint> waypoints = gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints();
+
+        for (int size = 0; size <= 4; size++) {
+            final Boolean[] keep = GarminCrapFilter.applyFilter(waypoints.subList(100, 100 + size), 1000.0);
+            Assertions.assertEquals(Collections.nCopies(size, true), Arrays.asList(keep));
+        }
+    }
+
+    @Test
+    public void keepsRestAfterOutlierInShortTrack() {
+        final GPXFile gpxfile = new GPXFile(new File("src/test/resources/testgarmincrapfilter.gpx"));
+        final List<GPXWaypoint> waypoints = gpxfile.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints();
+
+        // the first point is far away from the others
+        Assertions.assertEquals(List.of(false, true, true, true), Arrays.asList(GarminCrapFilter.applyFilter(waypoints.subList(0, 4), 1000.0)));
     }
 }

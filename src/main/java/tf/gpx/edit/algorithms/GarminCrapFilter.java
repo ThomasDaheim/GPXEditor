@@ -25,6 +25,7 @@
  */
 package tf.gpx.edit.algorithms;
 
+import java.util.Arrays;
 import java.util.List;
 import tf.gpx.edit.items.GPXWaypoint;
 
@@ -63,16 +64,12 @@ public class GarminCrapFilter {
     }
 
     private static Boolean[] fixSingleTooFarAway(List<GPXWaypoint> track, double maxDistance) {
+        // TFE, 20261230: a point that isn't checked below is kept - otherwise null for the first and last one of 3 points
         final Boolean[] keep = new Boolean[track.size()];
+        Arrays.fill(keep, true);
         
-        if (track.isEmpty()) {
-            // nothing to do
-            return keep;
-        } else if (track.size() < 3) {
+        if (track.size() < 3) {
             // need at least 3 points for algorithm to work
-            for (int index = 0; index < track.size(); index++) {
-                keep[index] = true;
-            }            
             return keep;
         }
 
@@ -137,9 +134,6 @@ public class GarminCrapFilter {
         // TFE, 20211222: don't do that anymore with this crude approach
         // we will use a Savitzky Golay Filter with a Hampel Filter as preprocessor from now on...
         // how nice to use so many fancy words in one comment :-)
-        for (int index = startIndex+1; index < endIndex; index++) {
-            keep[index] = true;
-        }
         return keep;
 
 //        // anything left todo? we need 3 remaining points!
