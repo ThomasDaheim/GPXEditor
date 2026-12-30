@@ -265,7 +265,8 @@ class WikiScreenshots {
             dialog("statistics", item(menuBar, "Statistics")::fire, 500);
         });
         step(() -> {
-            UndoTestSupport.select(robot, days[1]);
+            // the break of day 2 would tower above everything else
+            UndoTestSupport.select(robot, days[0]);
             dialog("distributions", item(menuBar, "Distributions")::fire, 1000, (scene) -> {
                 fx(() -> {
                     final ChoiceBox<String> data = ObjectsHelper.uncheckedCast(scene.getRoot().lookup(".choice-box"));
