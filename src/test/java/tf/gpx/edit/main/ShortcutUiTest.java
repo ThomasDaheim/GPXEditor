@@ -106,9 +106,9 @@ public class ShortcutUiTest {
     }
 
     /**
-     * Presses ctrl and a key in a list - the menu entries only note that they were called.
+     * Presses ctrl (and shift) and a key in a list - the menu entries only note that they were called.
      */
-    private static List<String> calledMenus(final FxRobot robot, final Control list, final KeyCode key, final String... menus) throws TimeoutException {
+    private static List<String> calledMenus(final FxRobot robot, final Control list, final KeyCode key, final boolean shift, final String... menus) throws TimeoutException {
         final List<String> called = new ArrayList<>();
         final List<MenuItem> items = List.of(menus).stream().map((menu) -> menuItem(robot, menu)).toList();
         final List<EventHandler<ActionEvent>> handlers = items.stream().map(MenuItem::getOnAction).toList();
@@ -117,7 +117,7 @@ public class ShortcutUiTest {
             final AtomicBoolean done = new AtomicBoolean();
             // not with interact: the file list asks before it deletes
             Platform.runLater(() -> {
-                Event.fireEvent(list, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, true, false, false));
+                Event.fireEvent(list, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, shift, true, false, false));
                 done.set(true);
             });
             WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> {
@@ -141,7 +141,7 @@ public class ShortcutUiTest {
         final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "cut.gpx", GPX);
         UndoTestSupport.select(robot, file.getGPXTracks().get(0));
 
-        Assertions.assertEquals(List.of(), calledMenus(robot, UndoTestSupport.fileList(robot), KeyCode.X, "Exit"));
+        Assertions.assertEquals(List.of(), calledMenus(robot, UndoTestSupport.fileList(robot), KeyCode.X, false, "Exit"));
         Assertions.assertEquals(1, file.getGPXTracks().size());
     }
 
@@ -154,7 +154,17 @@ public class ShortcutUiTest {
         robot.interact(() -> waypoints.getSelectionModel().clearAndSelect(0));
         WaitForAsyncUtils.waitForFxEvents();
 
-        Assertions.assertEquals(List.of(), calledMenus(robot, waypoints, KeyCode.X, "Exit"));
+        Assertions.assertEquals(List.of(), calledMenus(robot, waypoints, KeyCode.X, false, "Exit"));
         Assertions.assertEquals(2, file.getGPXTracks().get(0).getGPXTrackSegments().get(0).getGPXWaypoints().size());
+    }
+
+    @Test
+    public void mergeAndMatchHaveOwnShortcuts(final FxRobot robot) throws TimeoutException, IOException {
+        final GPXEditor controller = UiTestSupport.waitUntilStarted(manager);
+        final GPXFile file = MapTestSupport.loadGpx(robot, controller, folder, "merge.gpx", GPX);
+        UndoTestSupport.select(robot, file.getGPXTracks().get(0), file.getGPXTracks().get(1));
+
+        Assertions.assertEquals(List.of("Merge Items"), calledMenus(robot, UndoTestSupport.fileList(robot), KeyCode.M, false, "Merge Items", "Match to path"));
+        Assertions.assertEquals(List.of("Match to path"), calledMenus(robot, UndoTestSupport.fileList(robot), KeyCode.M, true, "Merge Items", "Match to path"));
     }
 }

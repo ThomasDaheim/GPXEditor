@@ -102,7 +102,7 @@
                   <MenuItem fx:id="stationariesMenu" mnemonicParsing="false" text="Find Stationaries" />
                   <MenuItem fx:id="matchMenu" mnemonicParsing="false" text="Match to path">
                      <accelerator>
-                        <KeyCodeCombination alt="UP" code="M" control="DOWN" meta="UP" shift="UP" shortcut="UP" />
+                        <KeyCodeCombination alt="UP" code="M" control="DOWN" meta="UP" shift="DOWN" shortcut="UP" />
                      </accelerator>
                   </MenuItem>
               </items>
