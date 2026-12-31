@@ -98,7 +98,8 @@ public class NthPointReducer implements IWaypointReducer {
         } else if (last == first) {
             keep[first] = true;
         } else {
-            final int steps = (int) Math.floor(epsilon);
+            // TFE, 20261231: at least 1 - otherwise division by zero
+            final int steps = Math.max(1, (int) Math.floor(epsilon));
             for (int i = first; i <= last; ++i) {
                 // 0 based arrays...
                 if ((i+1) % steps == 0) {

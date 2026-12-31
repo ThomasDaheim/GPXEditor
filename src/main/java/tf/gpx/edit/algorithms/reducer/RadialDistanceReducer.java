@@ -99,13 +99,14 @@ public class RadialDistanceReducer implements IWaypointReducer {
         } else {
             keep[first] = true;
             keep[last] = true;
+            // TFE, 20261231: distance to the last point that is kept - otherwise nothing is left of a track with many points
             GPXWaypoint prevPt = track.get(first);
             for (int i = first+1; i < last; ++i) {
                 final double distance = EarthGeometry.distanceForAlgorithm(prevPt, track.get(i), EarthGeometry.DistanceAlgorithm.SmallDistanceApproximation);
                 if (distance > epsilon) {
                     keep[i] = true;
+                    prevPt = track.get(i);
                 }
-                prevPt = track.get(i);
             }
         }
     }

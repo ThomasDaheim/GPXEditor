@@ -86,6 +86,11 @@ public class WaypointReduction implements IWaypointReducer {
             final WaypointReduction.ReductionAlgorithm reductionAlgorithm, 
             final double epsilon,
             final EarthGeometry.DistanceAlgorithm distanceAlgorithm) {
+        // TFE, 20261231: e.g. a route without points - the algorithms need at least one
+        if (waypoints.isEmpty()) {
+            return new Boolean[0];
+        }
+
         switch (reductionAlgorithm) {
             case DouglasPeucker:
                 return DouglasPeuckerReducer.getInstance().apply(waypoints, epsilon, distanceAlgorithm);
